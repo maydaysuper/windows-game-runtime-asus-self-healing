@@ -414,6 +414,10 @@ if 'function Invoke-WgrArmouryLaunchAttempt' in crate and 'ErrorHistory' in crat
     ok('Armoury launch retry records attempts and error code')
 else:
     fail('Armoury launch retry helper missing')
+if 'ArmouryLiveUpdate' in crate and 'AsusROGLSLService' in crate and 'function Repair-WgrArmouryService' in crate and 'function Test-WgrArmouryServiceNeedsRepair' in crate:
+    ok('Armoury 4151 path recovers LiveUpdate and ROGLSL services')
+else:
+    fail('Armoury 4151 update-service repair missing')
 if '-Depth 3' in crate and 'ASUS|Armoury|ROG' in crate and 'WaitForStatus' in crate and 'Get-SystemSnapshot -Force' not in crate:
     ok('Armoury repair limits directory walk and does not force a full snapshot')
 else:

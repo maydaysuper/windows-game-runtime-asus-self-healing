@@ -56,6 +56,130 @@ function Get-WgrArmouryServiceNames {
     )
 }
 
+function Get-WgrArmouryUpdateServiceNames {
+    return @(
+        'ArmouryLiveUpdate',
+        'AsusROGLSLService'
+    )
+}
+
+function Test-WgrArmouryEventTargetsService([string]$Message,[string]$Name) {
+    if(-not $Message -or -not $Name){return $false}
+    return [bool]($Message -match ('(?i)(^|[^A-Za-z0-9])'+[regex]::Escape($Name)+'([^A-Za-z0-9]|$)'))
+}
+
+function Test-WgrArmouryServiceNeedsRepair {
+    param(
+        [string]$Name,
+        [bool]$Exists,
+        [string]$Status,
+        [string]$StartType,
+        [object[]]$HangEvents,
+        [switch]$UpdateErrorActive
+    )
+    if(-not $Exists){return $false}
+    if([string]$StartType -eq 'Disabled'){return $true}
+    if([string]$Status -match '(?i)Pending'){return $true}
+    $hit=@($HangEvents | Where-Object { Test-WgrArmouryEventTargetsService ([string]$_.Message) $Name })
+    if($hit.Count -gt 0){return $true}
+    if($UpdateErrorActive -and [string]$Status -ne 'Running'){return $true}
+    return $false
+}
+
+function Get-WgrArmouryServiceHangEvents {
+    param(
+        [string[]]$Names,
+        [int]$Hours=6
+    )
+    $out=@()
+    $list=@($Names | Where-Object { $_ })
+    if($list.Count -eq 0){return $out}
+    try {
+        $since=(Get-Date).AddHours(-1 * $Hours)
+        $evts=@(Get-WinEvent -FilterHashtable @{LogName='System';Id=@(7000,7009,7011,7022);StartTime=$since} -ErrorAction SilentlyContinue | Select-Object -First 80)
+        foreach($e in $evts){
+            $msg=[string]$e.Message
+            foreach($n in $list){
+                if(Test-WgrArmouryEventTargetsService $msg $n){
+                    $out += [PSCustomObject]@{Id=[int]$e.Id;TimeCreated=$e.TimeCreated;Name=$n;Message=$msg}
+                    break
+                }
+            }
+        }
+    } catch {}
+    return $out
+}
+
+function Get-WgrArmouryServiceProcessId([string]$Name) {
+    if(-not $Name){return 0}
+    try {
+        $flt = "Name='$($Name.Replace("'","''"))'"
+        $w = Get-CimInstance -ClassName Win32_Service -Filter $flt -ErrorAction Stop
+        if($w -and [int]$w.ProcessId -gt 0){return [int]$w.ProcessId}
+    } catch {}
+    return 0
+}
+
+function Stop-WgrArmouryServiceHang([object]$Service,[string]$Name,[int]$StopTimeoutSeconds=5) {
+    try { Stop-Service -Name $Name -Force -ErrorAction SilentlyContinue } catch {}
+    if($Service){
+        try { $Service.WaitForStatus([ServiceProcess.ServiceControllerStatus]::Stopped, [TimeSpan]::FromSeconds($StopTimeoutSeconds)) } catch {}
+        try { $Service.Refresh() } catch {}
+    }
+    $status=''
+    if($Service){ $status=[string]$Service.Status }
+    if($status -match '(?i)Pending' -or -not $status){
+        $procId=Get-WgrArmouryServiceProcessId $Name
+        if($procId -gt 0){ try { Stop-Process -Id $procId -Force -ErrorAction Stop } catch {} }
+    }
+}
+
+function Repair-WgrArmouryService {
+    param(
+        [Parameter(Mandatory=$true)][string]$Name,
+        [int]$StartTimeoutSeconds=8,
+        [int]$StopTimeoutSeconds=5
+    )
+    $result=[PSCustomObject]@{Name=$Name;Exists=$false;Ok=$false;Started=$false;RecoveredHang=$false;Enabled=$false;Detail=''}
+    try { $s=Get-Service -Name $Name -ErrorAction Stop } catch { $result.Detail='服务不存在。'; return $result }
+    $result.Exists=$true
+    if([string]$s.StartType -eq 'Disabled'){
+        try { Set-Service -Name $Name -StartupType Automatic -ErrorAction Stop; $result.Enabled=$true } catch { $result.Detail='无法把已禁用的服务改回自动启动。'; return $result }
+        try { $s.Refresh() } catch { try { $s=Get-Service -Name $Name -ErrorAction Stop } catch {} }
+    }
+    try { $s.Refresh() } catch {}
+    if([string]$s.Status -match '(?i)Pending'){
+        $result.RecoveredHang=$true
+        Stop-WgrArmouryServiceHang $s $Name $StopTimeoutSeconds
+        try { $s.Refresh() } catch { try { $s=Get-Service -Name $Name -ErrorAction Stop } catch {} }
+    }
+    if([string]$s.Status -eq 'Running'){ $result.Ok=$true; return $result }
+
+    $attempts=0
+    while($attempts -lt 2 -and [string]$s.Status -ne 'Running'){
+        $attempts++
+        try { $s.Start() } catch {}
+        try {
+            $s.WaitForStatus([ServiceProcess.ServiceControllerStatus]::Running, [TimeSpan]::FromSeconds($StartTimeoutSeconds))
+            $result.Started=$true
+            $result.Ok=$true
+            return $result
+        } catch {
+            try { $s.Refresh() } catch {}
+            if([string]$s.Status -match '(?i)Pending' -and $attempts -lt 2){
+                $result.RecoveredHang=$true
+                Stop-WgrArmouryServiceHang $s $Name $StopTimeoutSeconds
+                try { $s.Refresh() } catch { try { $s=Get-Service -Name $Name -ErrorAction Stop } catch {} }
+            } else {
+                $result.Detail='服务在限定时间内没有进入运行状态。'
+            }
+        }
+    }
+    if(-not $result.Detail){$result.Detail='服务在限定时间内没有进入运行状态。'}
+    return $result
+}
+
+
 function Get-WgrArmouryAppxPackages {
     $out=@()
     try {
@@ -147,7 +271,8 @@ function Test-WgrArmouryError501 {
 function Get-WgrArmouryCrateLaunchHealth([switch]$SkipLogScan) {
     $kind=Get-WgrArmouryChassisKind
     $svc=@()
-    foreach($n in @(Get-WgrArmouryServiceNames)){
+    $allNames=@(@(Get-WgrArmouryServiceNames) + @(Get-WgrArmouryUpdateServiceNames) | Select-Object -Unique)
+    foreach($n in $allNames){
         try {
             $s=Get-Service -Name $n -ErrorAction Stop
             $svc += [PSCustomObject]@{Name=$n;Exists=$true;Status=[string]$s.Status;StartType=[string]$s.StartType}
@@ -156,6 +281,22 @@ function Get-WgrArmouryCrateLaunchHealth([switch]$SkipLogScan) {
         }
     }
     $core=@($svc | Where-Object { $_.Name -in @('ArmouryCrateService','ROG Live Service','LightingService') -and $_.Exists })
+    $updateNames=@(Get-WgrArmouryUpdateServiceNames)
+    $hangEvents=@(Get-WgrArmouryServiceHangEvents -Names $updateNames)
+    $updateNeed=$false
+    $updateIssue=''
+    $updateBad=@()
+    foreach($n in $updateNames){
+        $row=@($svc | Where-Object { $_.Name -eq $n } | Select-Object -First 1)
+        if(-not $row){continue}
+        if(Test-WgrArmouryServiceNeedsRepair -Name $n -Exists ([bool]$row.Exists) -Status ([string]$row.Status) -StartType ([string]$row.StartType) -HangEvents $hangEvents){
+            $updateNeed=$true
+            $updateBad += $n
+        }
+    }
+    if($updateNeed){
+        $updateIssue='奥创更新服务（'+($updateBad -join '、')+'）无法正常启动，组件更新会出现 4151。'
+    }
     $stopped=@($core | Where-Object { $_.Status -ne 'Running' })
     $appx=@(Get-WgrArmouryAppxPackages)
     $exes=@(Get-WgrArmouryExecutables)
@@ -190,6 +331,9 @@ function Get-WgrArmouryCrateLaunchHealth([switch]$SkipLogScan) {
     $detail=if($needsRepair){$issue}elseif(-not $installed){'这台电脑还没装奥创，或者已经卸干净了。'}else{'奥创服务正常。'}
     if($kind -eq 'Laptop' -and $needsRepair){$detail += ' 这是笔记本，会按奥创 / 奥创 Lite 现有安装来修。'}
 
+    if($updateNeed -and -not $needsRepair){
+        if(-not $detail -or $detail -eq '奥创服务正常。'){ $detail=$updateIssue }
+    }
     return [PSCustomObject]@{
         Chassis=$kind
         Installed=$installed
@@ -201,6 +345,8 @@ function Get-WgrArmouryCrateLaunchHealth([switch]$SkipLogScan) {
         Executables=$exes
         ProcessRunning=$runningProc
         Has501=$has501
+        UpdateServicesNeedRepair=$updateNeed
+        UpdateServiceIssue=$updateIssue
     }
 }
 
@@ -307,22 +453,20 @@ function Invoke-WgrArmouryCrateSafeRepair {
     }
     if($cleaned -gt 0){[void]$messages.Add("已清理 $cleaned 处奥创安装残留。")}
 
+    $recovered=0
     foreach($n in @(Get-WgrArmouryServiceNames)){
-        try {
-            $s=Get-Service -Name $n -ErrorAction Stop
-            if([string]$s.StartType -eq 'Disabled'){
-                try { Set-Service -Name $n -StartupType Automatic -ErrorAction Stop } catch {}
-            }
-            if([string]$s.Status -ne 'Running'){
-                try { $s.Start() } catch {}
-                try {
-                    $s.WaitForStatus([ServiceProcess.ServiceControllerStatus]::Running, [TimeSpan]::FromSeconds(8))
-                    $started++
-                } catch {}
-            }
-        } catch {}
+        $fix=Repair-WgrArmouryService -Name $n -StartTimeoutSeconds 8
+        if($fix.Started -or $fix.Enabled){$started++}
+        if($fix.RecoveredHang){$recovered++}
+    }
+    # LiveUpdate can sit in StartPending past the 8s used for core services and then log SCM 7009 at 30s.
+    foreach($n in @(Get-WgrArmouryUpdateServiceNames)){
+        $fix=Repair-WgrArmouryService -Name $n -StartTimeoutSeconds 35
+        if($fix.Started -or $fix.Enabled){$started++}
+        if($fix.RecoveredHang){$recovered++}
     }
     if($started -gt 0){[void]$messages.Add("已启动 $started 个奥创相关服务。")}
+    if($recovered -gt 0){[void]$messages.Add("已解除 $recovered 个卡住的服务（含更新服务）。")}
 
     try {
         $pkgs=@(Get-AppxPackage -ErrorAction SilentlyContinue | Where-Object { [string]$_.Name -match '(?i)ArmouryCrate' })
@@ -364,10 +508,12 @@ function Invoke-WgrArmouryCrateSafeRepair {
         }
     }
     $after=Get-WgrArmouryCrateLaunchHealth
-    $ok=(-not [bool]$after.NeedsRepair)
+    $ok=(-not [bool]$after.NeedsRepair -and -not [bool]$after.UpdateServicesNeedRepair)
     if($ok){[void]$messages.Add('奥创现在可以打开。')}
     elseif(-not $after.Installed){[void]$messages.Add('安装残留已处理。请再运行一次奥创官方安装包。')}
+    elseif([bool]$after.UpdateServicesNeedRepair){[void]$messages.Add('更新服务仍未恢复。若服务文件已经损坏，全自动修复不能代替该组件重装；请先重启，再在奥创更新中心重试。')}
     else{[void]$messages.Add('还没有完全恢复。请再点一次全自动修复，或再运行奥创官方安装包。')}
+    if($ok -and [bool]$before.UpdateServicesNeedRepair){[void]$messages.Add('请再打开奥创更新中心，重试刚才失败的组件。')}
 
     $detail=($messages | Where-Object { $_ }) -join ' '
     if(-not $detail){$detail='奥创安装/启动修复已跑完。'}

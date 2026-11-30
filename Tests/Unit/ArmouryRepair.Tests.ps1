@@ -111,3 +111,49 @@ Describe 'Get-WgrArmouryServiceNames' {
         $names | Should -Contain 'LightingService'
     }
 }
+
+Describe 'Get-WgrArmouryUpdateServiceNames' {
+    It 'includes the two update pipeline services' {
+        $names = @(Get-WgrArmouryUpdateServiceNames)
+        $names | Should -Contain 'ArmouryLiveUpdate'
+        $names | Should -Contain 'AsusROGLSLService'
+        $names | Should -Not -Contain 'ArmouryCrateService'
+    }
+}
+
+Describe 'Test-WgrArmouryEventTargetsService' {
+    It 'matches Event 7009 text for ArmouryLiveUpdate' {
+        $msg = 'A timeout was reached (30000 milliseconds) while waiting for the ArmouryLiveUpdate service to connect.'
+        Test-WgrArmouryEventTargetsService $msg 'ArmouryLiveUpdate' | Should -Be $true
+        Test-WgrArmouryEventTargetsService $msg 'AsusROGLSLService' | Should -Be $false
+    }
+    It 'does not match a prefix of another service name' {
+        $msg = 'The ArmouryLiveUpdateHelper service failed to start.'
+        Test-WgrArmouryEventTargetsService $msg 'ArmouryLiveUpdate' | Should -Be $false
+    }
+}
+
+Describe 'Test-WgrArmouryServiceNeedsRepair' {
+    It 'flags a disabled update service' {
+        Test-WgrArmouryServiceNeedsRepair -Name 'ArmouryLiveUpdate' -Exists $true -Status 'Stopped' -StartType 'Disabled' -HangEvents @() | Should -Be $true
+    }
+    It 'flags StartPending as a hang' {
+        Test-WgrArmouryServiceNeedsRepair -Name 'ArmouryLiveUpdate' -Exists $true -Status 'StartPending' -StartType 'Automatic' -HangEvents @() | Should -Be $true
+    }
+    It 'flags a recent Event 7009 even if the service is now stopped' {
+        $ev = [PSCustomObject]@{Message='A timeout was reached (30000 milliseconds) while waiting for the ArmouryLiveUpdate service to connect.'}
+        Test-WgrArmouryServiceNeedsRepair -Name 'ArmouryLiveUpdate' -Exists $true -Status 'Stopped' -StartType 'Manual' -HangEvents @($ev) | Should -Be $true
+    }
+    It 'does not flag a healthy manual service that is simply stopped' {
+        Test-WgrArmouryServiceNeedsRepair -Name 'ArmouryLiveUpdate' -Exists $true -Status 'Stopped' -StartType 'Manual' -HangEvents @() | Should -Be $false
+    }
+    It 'flags a stopped update service when a 4151/4152 error is active' {
+        Test-WgrArmouryServiceNeedsRepair -Name 'AsusROGLSLService' -Exists $true -Status 'Stopped' -StartType 'Manual' -HangEvents @() -UpdateErrorActive | Should -Be $true
+    }
+    It 'does not flag a running service during an active 4151' {
+        Test-WgrArmouryServiceNeedsRepair -Name 'ArmouryLiveUpdate' -Exists $true -Status 'Running' -StartType 'Automatic' -HangEvents @() -UpdateErrorActive | Should -Be $false
+    }
+    It 'does not flag a missing service as auto-repairable' {
+        Test-WgrArmouryServiceNeedsRepair -Name 'ArmouryLiveUpdate' -Exists $false -Status 'Missing' -StartType '' -HangEvents @() -UpdateErrorActive | Should -Be $false
+    }
+}
