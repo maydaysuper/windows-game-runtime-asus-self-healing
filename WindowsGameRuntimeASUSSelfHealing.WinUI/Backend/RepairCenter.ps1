@@ -1482,10 +1482,20 @@ function Get-ArmouryCrateLaunchHealth {
 function Invoke-ArmouryCrateRepairHeadless([string]$Group='') {
     if (-not (Get-AdminState)) { throw 'Elevated broker required' }
     Import-ArmouryCrateSafeRepair
-    $r = Invoke-WgrArmouryCrateSafeRepair
+    $snap=$null
+    $cycle=$false
+    $codes=@()
+    try {
+        $snap=Get-SystemSnapshot -Force
+        $codes=@($snap.ActiveErrorCodes)
+        if(Get-Command Test-WgrArmouryHasCurrentUpdateError -ErrorAction SilentlyContinue){
+            $cycle=[bool](Test-WgrArmouryHasCurrentUpdateError $codes)
+        }
+    } catch {}
+    $r = Invoke-WgrArmouryCrateSafeRepair -CycleUpdateServices:$cycle -ActiveErrorCodes $codes
     if ($Group -in @('PV','HOLTEK','ENE')) {
         try {
-            $snap = Get-SystemSnapshot -Force
+            if(-not $snap){ $snap = Get-SystemSnapshot -Force }
             $elig = Get-ASUSRepairEligibility $Group $snap
             if ($elig.Eligible) {
                 $hal = Invoke-ASUSRepairHeadless $Group

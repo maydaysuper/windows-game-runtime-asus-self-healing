@@ -1,8 +1,8 @@
 ﻿@{
     SchemaVersion = 8
     Product = '奥创修复中心'
-    Version = '4.6.6'
-    BuildId = '20261130.wpf.24'
+    Version = '4.6.7'
+    BuildId = '20261130.wpf.25'
     Channel = 'Stable'
     Frontend = 'WPF / .NET 10'
     ReportSchemaVersion = 4
@@ -14,18 +14,18 @@
     PackageManagement = 'NuGet Central Package Management'
     CapabilityBaseline = 'CapabilityBaseline.json'
     CapabilityBaselineSHA256 = 'c9dea8070e8fe4ddb381673fdb83dd8343cdba831bfb59fcbb9dc20239fd41ae'
-    EngineSHA256 = 'ca75948296ca829958e978676341302dec43da6cb896c39f35b243c876aa775f'
+    EngineSHA256 = 'a1732dba791b56b085ea4303ee9d68fbffb86a8ba2a6a1b018c40d6cb03f9751'
     BrokerSHA256 = 'b766c6d6078fdebb038d8dd13cc520a8784301ada3c655e19ac2c1ad11a15abf'
     BootstrapSHA256 = '571477cdfee70df36a64e1f4e6854d9f92ef1586f60e108c8063b4614a0be130'
-    UiBridgeSHA256 = '2a622d936a097882fa9699c87c76573688edb6d82d9fa206122ba5260dadf17b'
+    UiBridgeSHA256 = 'c40d0eef94f4c21f7b72b8d05ecf4f2a046a16d9fae568b9b2b1b0b558562fb9'
     EventReaderSHA256 = 'a464ca3e67195e7ec1b2bf80b5cf28bdf306e46f3df129411c764af305a67ca1'
     GpuDiagnosticsReaderSHA256 = '4a39b9a4a24ee4dda66d67e79bec93a1eb17f8fa551d4a5f7e5d3cba46ba3af2'
     GpuSafeRepairSHA256 = 'a2873909dec75e0abcfff0467693d79ab24e84ac2ae4976e4b9226e747ed0092'
-    ArmouryCrateSafeRepairSHA256 = 'b90be5c7b421467a5be82ee2c1786037a2b1c74b779c64773b5c31b0d65c4ca5'
+    ArmouryCrateSafeRepairSHA256 = '0b30132822d5c9ef923cdbb4dfbc616079d0e06c8c08ae0f490c24750aacf11f'
     AtomicPolicyExecutorSHA256 = '158a191ff85843aa8991583ae51af1f8ae9941c81df00a5e59c5cdbae527b995'
     RecipeCatalogSHA256 = 'a0166307ae062c7c06e46c52c7194261f2b6b8bb6cd32074a5d35a7cac7e3db6'
     RuntimeEngineSHA256 = '881cb836a412b25b4cb37e2873cd1b1517f592e84b0c7aed69dcdebede838137'
-    SnapshotEngineSHA256 = '6cad2c299ce7ecdad08c2b7a8b142f908ee45dd65b54a7ca1b16542f9f49c03d'
+    SnapshotEngineSHA256 = '57f2c4f93dc01a35cb8bb4c65e684fd5b0f7200d54160d08ed53d8da2e5b456a'
     LegacyAdapterHashes = @{
         PV = 'bff8e7ded470438834f00eeb5efb4cae3312c8e6b919052a9a6161bb8a5f6a04'
         HOLTEK = '9217d88ee0632d3c36cc96e6c8edcaf5f156ab555da521511705f91dab6d2674'

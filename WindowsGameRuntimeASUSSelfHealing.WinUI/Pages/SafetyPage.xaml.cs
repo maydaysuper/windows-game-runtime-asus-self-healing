@@ -63,14 +63,17 @@ public sealed partial class SafetyPage : Page
                 _launchEligible = true;
             }
 
-            if (updateSvcNeeded)
+            var hasCurrentUpdateError = updateCodes.Any(c =>
+                c.Contains("4151", StringComparison.OrdinalIgnoreCase)
+                || c.Contains("4152", StringComparison.OrdinalIgnoreCase));
+            if (updateSvcNeeded || hasCurrentUpdateError)
             {
                 _asusErrors.Add(new PreflightItem
                 {
                     Name = "奥创更新失败",
                     Status = "FAIL",
                     Detail = string.IsNullOrWhiteSpace(updateSvcIssue)
-                        ? "更新服务异常，组件更新会出现 4151。可以全自动修复：恢复更新服务、清理安装残留。"
+                        ? "奥创组件更新没有成功。可以全自动修复：重启更新服务、清理安装残留，然后到奥创更新中心重试。"
                         : updateSvcIssue
                 });
                 _launchEligible = true;
@@ -82,15 +85,13 @@ public sealed partial class SafetyPage : Page
                     || code.Contains("4152", StringComparison.OrdinalIgnoreCase);
                 if (code.Contains("501", StringComparison.OrdinalIgnoreCase) || code.Contains("601", StringComparison.OrdinalIgnoreCase))
                     continue;
-                if (updateSvcNeeded && isKnown)
+                if (isKnown)
                     continue;
                 _asusErrors.Add(new PreflightItem
                 {
-                    Name = isKnown ? "奥创更新失败" : "奥创相关错误",
+                    Name = "奥创相关错误",
                     Status = "FAIL",
-                    Detail = isKnown
-                        ? "奥创组件更新没有成功。这不是系统体检问题，到这里处理。"
-                        : "奥创报告了安装错误。"
+                    Detail = "奥创报告了安装错误。"
                 });
             }
 
@@ -120,7 +121,7 @@ public sealed partial class SafetyPage : Page
             else if (_launchEligible)
             {
                 PlanInfo.Title = "结论：可以全自动修复";
-                PlanInfo.Message = "501、打不开或更新服务异常可以一键修。会弹出系统确认。笔记本和台式机都能用。";
+                PlanInfo.Message = "501、打不开或当前 4151/4152 更新错误可以一键修。会弹出系统确认。笔记本和台式机都能用。";
                 PlanInfo.Severity = InfoBarSeverity.Warning;
                 AutoRepairButton.IsEnabled = true;
             }
@@ -206,7 +207,7 @@ public sealed partial class SafetyPage : Page
         if (launchEligible)
         {
             PlanInfo.Title = "结论：可以全自动修复";
-            PlanInfo.Message = "点「全自动修复」后会弹出系统确认。会修 501 / 打不开，有已验证灯效错误也会一起修。";
+            PlanInfo.Message = "点「全自动修复」后会弹出系统确认。会修 501 / 打不开 / 当前 4151 更新错误，有已验证灯效错误也会一起修。";
             PlanInfo.Severity = InfoBarSeverity.Success;
             return;
         }

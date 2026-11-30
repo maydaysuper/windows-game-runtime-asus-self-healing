@@ -150,10 +150,38 @@ Describe 'Test-WgrArmouryServiceNeedsRepair' {
     It 'flags a stopped update service when a 4151/4152 error is active' {
         Test-WgrArmouryServiceNeedsRepair -Name 'AsusROGLSLService' -Exists $true -Status 'Stopped' -StartType 'Manual' -HangEvents @() -UpdateErrorActive | Should -Be $true
     }
-    It 'does not flag a running service during an active 4151' {
-        Test-WgrArmouryServiceNeedsRepair -Name 'ArmouryLiveUpdate' -Exists $true -Status 'Running' -StartType 'Automatic' -HangEvents @() -UpdateErrorActive | Should -Be $false
+    It 'flags a running update service when a 4151/4152 error is active' {
+        Test-WgrArmouryServiceNeedsRepair -Name 'ArmouryLiveUpdate' -Exists $true -Status 'Running' -StartType 'Automatic' -HangEvents @() -UpdateErrorActive | Should -Be $true
     }
     It 'does not flag a missing service as auto-repairable' {
         Test-WgrArmouryServiceNeedsRepair -Name 'ArmouryLiveUpdate' -Exists $false -Status 'Missing' -StartType '' -HangEvents @() -UpdateErrorActive | Should -Be $false
+    }
+}
+
+Describe 'Test-WgrArmouryHasCurrentUpdateError' {
+    It 'is true for a current 4151 or 4152 code' {
+        Test-WgrArmouryHasCurrentUpdateError @('4151') | Should -Be $true
+        Test-WgrArmouryHasCurrentUpdateError @('501','4152') | Should -Be $true
+    }
+    It 'is false when those codes are absent' {
+        Test-WgrArmouryHasCurrentUpdateError @('501') | Should -Be $false
+        Test-WgrArmouryHasCurrentUpdateError @() | Should -Be $false
+    }
+}
+
+Describe 'Get-WgrArmouryCratePlanDecision' {
+    It 'enables auto-repair for a current 4151 even if services look healthy' {
+        $d = Get-WgrArmouryCratePlanDecision -ActiveErrorCodes @('4151') -LaunchNeeded $false -UpdateServicesNeedRepair $false -HalEligible $false
+        $d.LaunchEligible | Should -Be $true
+        $d.NoAction | Should -Be $false
+    }
+    It 'does not say no-action is required when a 4151 FAIL is current' {
+        $d = Get-WgrArmouryCratePlanDecision -ActiveErrorCodes @('4151') -LaunchNeeded $false -UpdateServicesNeedRepair $false -HalEligible $false
+        $d.NoAction | Should -Be $false
+    }
+    It 'keeps no-action when there is no current 4151 and nothing else to repair' {
+        $d = Get-WgrArmouryCratePlanDecision -ActiveErrorCodes @() -LaunchNeeded $false -UpdateServicesNeedRepair $false -HalEligible $false
+        $d.LaunchEligible | Should -Be $false
+        $d.NoAction | Should -Be $true
     }
 }

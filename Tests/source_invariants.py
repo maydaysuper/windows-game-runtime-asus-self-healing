@@ -418,6 +418,15 @@ if 'ArmouryLiveUpdate' in crate and 'AsusROGLSLService' in crate and 'function R
     ok('Armoury 4151 path recovers LiveUpdate and ROGLSL services')
 else:
     fail('Armoury 4151 update-service repair missing')
+if 'function Get-WgrArmouryCratePlanDecision' in crate and 'function Test-WgrArmouryHasCurrentUpdateError' in crate and 'RestartIfRunning' in crate:
+    ok('Armoury 4151 auto-repair is available when the error is current')
+else:
+    fail('Armoury 4151 current-error auto-repair decision missing')
+safety=(PROJ/'Pages'/'SafetyPage.xaml.cs').read_text(encoding='utf-8')
+if 'hasCurrentUpdateError' in safety and '_launchEligible = true' in safety:
+    ok('SafetyPage enables auto-repair for a current 4151/4152')
+else:
+    fail('SafetyPage still leaves a current 4151 as diagnose-only')
 if '-Depth 3' in crate and 'ASUS|Armoury|ROG' in crate and 'WaitForStatus' in crate and 'Get-SystemSnapshot -Force' not in crate:
     ok('Armoury repair limits directory walk and does not force a full snapshot')
 else:
