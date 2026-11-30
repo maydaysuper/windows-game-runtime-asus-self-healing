@@ -188,6 +188,12 @@ try {
             if($g -in @('PV','HOLTEK','ENE')){$plan=New-RepairPlan 'ASUS' $g $snap}
             $launch=[bool]($crate -and $crate.NeedsRepair)
             $updateFix=[bool]($crate -and $crate.UpdateServicesNeedRepair)
+            if(Get-Command Get-WgrArmouryCratePlanDecision -ErrorAction SilentlyContinue){
+                $decision=Get-WgrArmouryCratePlanDecision -ActiveErrorCodes @($snap.ActiveErrorCodes) -LaunchNeeded $launch -UpdateServicesNeedRepair $updateFix -HalEligible $false
+                if([bool]$decision.LaunchEligible){ $updateFix=$true }
+            }elseif(Get-Command Test-WgrArmouryHasCurrentUpdateError -ErrorAction SilentlyContinue){
+                if(Test-WgrArmouryHasCurrentUpdateError @($snap.ActiveErrorCodes)){ $updateFix=$true }
+            }
             if($launch){
                 $text=@('结论：可以全自动修复。')
                 if($has501 -or ([string]$crate.Issue -match '501')){$text += '安装奥创时出现 501 错误。会清安装残留、检查 C++、拉起奥创服务，再尝试打开。'}
@@ -198,8 +204,8 @@ try {
             }elseif($updateFix){
                 $text=@('结论：可以全自动修复。')
                 if([string]$crate.UpdateServiceIssue){$text += [string]$crate.UpdateServiceIssue}
-                else{$text += '奥创更新服务异常，会导致组件更新 4151。'}
-                $text += '会尝试恢复 ArmouryLiveUpdate / AsusROGLSLService，并清理安装残留。不会卸显卡驱动，也不会套未知新版本的旧方案。修完后请在奥创更新中心重试该组件。'
+                else{$text += '当前有奥创组件更新错误（4151/4152）。'}
+                $text += '会重启 ArmouryLiveUpdate / AsusROGLSLService，并清理安装残留。不会卸显卡驱动，也不会套未知新版本的旧方案。修完后请在奥创更新中心重试该组件。'
                 if($plan -and [bool]$plan.Eligible){$text += '如果还有已验证的灯效更新错误，会在同一轮里一起修。'}
                 Write-BridgeResult $true ([PSCustomObject]@{Plan=[PSCustomObject]@{Eligible=$true;PlanState='ELIGIBLE';Decision=($text -join ' ')};Text=($text -join ' ');RecommendedGroup=$(if($g){$g}else{'ASUS_CRATE'});LaunchEligible=$true;HalEligible=[bool]($plan -and $plan.Eligible)})
             }elseif($plan){

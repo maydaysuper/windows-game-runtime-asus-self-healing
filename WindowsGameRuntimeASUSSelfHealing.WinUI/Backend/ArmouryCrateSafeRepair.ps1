@@ -82,8 +82,26 @@ function Test-WgrArmouryServiceNeedsRepair {
     if([string]$Status -match '(?i)Pending'){return $true}
     $hit=@($HangEvents | Where-Object { Test-WgrArmouryEventTargetsService ([string]$_.Message) $Name })
     if($hit.Count -gt 0){return $true}
-    if($UpdateErrorActive -and [string]$Status -ne 'Running'){return $true}
+    if($UpdateErrorActive){return $true}
     return $false
+}
+
+function Test-WgrArmouryHasCurrentUpdateError([string[]]$Codes) {
+    return (@($Codes | Where-Object { [string]$_ -match '^(4151|4152)$' }).Count -gt 0)
+}
+
+function Get-WgrArmouryCratePlanDecision {
+    param(
+        [string[]]$ActiveErrorCodes,
+        [bool]$LaunchNeeded,
+        [bool]$UpdateServicesNeedRepair,
+        [bool]$HalEligible
+    )
+    $hasUpdate=Test-WgrArmouryHasCurrentUpdateError $ActiveErrorCodes
+    if($LaunchNeeded -or $UpdateServicesNeedRepair -or $hasUpdate){
+        return [PSCustomObject]@{LaunchEligible=$true;NoAction=$false}
+    }
+    return [PSCustomObject]@{LaunchEligible=$false;NoAction=(-not [bool]$HalEligible)}
 }
 
 function Get-WgrArmouryServiceHangEvents {
@@ -138,9 +156,10 @@ function Repair-WgrArmouryService {
     param(
         [Parameter(Mandatory=$true)][string]$Name,
         [int]$StartTimeoutSeconds=8,
-        [int]$StopTimeoutSeconds=5
+        [int]$StopTimeoutSeconds=5,
+        [switch]$RestartIfRunning
     )
-    $result=[PSCustomObject]@{Name=$Name;Exists=$false;Ok=$false;Started=$false;RecoveredHang=$false;Enabled=$false;Detail=''}
+    $result=[PSCustomObject]@{Name=$Name;Exists=$false;Ok=$false;Started=$false;Restarted=$false;RecoveredHang=$false;Enabled=$false;Detail=''}
     try { $s=Get-Service -Name $Name -ErrorAction Stop } catch { $result.Detail='服务不存在。'; return $result }
     $result.Exists=$true
     if([string]$s.StartType -eq 'Disabled'){
@@ -152,6 +171,11 @@ function Repair-WgrArmouryService {
         $result.RecoveredHang=$true
         Stop-WgrArmouryServiceHang $s $Name $StopTimeoutSeconds
         try { $s.Refresh() } catch { try { $s=Get-Service -Name $Name -ErrorAction Stop } catch {} }
+    }
+    if([string]$s.Status -eq 'Running' -and $RestartIfRunning){
+        Stop-WgrArmouryServiceHang $s $Name $StopTimeoutSeconds
+        try { $s.Refresh() } catch { try { $s=Get-Service -Name $Name -ErrorAction Stop } catch {} }
+        $result.Restarted=$true
     }
     if([string]$s.Status -eq 'Running'){ $result.Ok=$true; return $result }
 
@@ -408,7 +432,12 @@ function Invoke-WgrArmouryLaunchAttempt {
 }
 
 function Invoke-WgrArmouryCrateSafeRepair {
+    param(
+        [switch]$CycleUpdateServices,
+        [string[]]$ActiveErrorCodes
+    )
     $before=Get-WgrArmouryCrateLaunchHealth
+    $cycleUpdate=[bool]$CycleUpdateServices -or (Test-WgrArmouryHasCurrentUpdateError $ActiveErrorCodes) -or [bool]$before.UpdateServicesNeedRepair
     $messages=New-Object System.Collections.Generic.List[string]
     $cleaned=0
     $started=0
@@ -460,12 +489,15 @@ function Invoke-WgrArmouryCrateSafeRepair {
         if($fix.RecoveredHang){$recovered++}
     }
     # LiveUpdate can sit in StartPending past the 8s used for core services and then log SCM 7009 at 30s.
+    $restarted=0
     foreach($n in @(Get-WgrArmouryUpdateServiceNames)){
-        $fix=Repair-WgrArmouryService -Name $n -StartTimeoutSeconds 35
+        $fix=Repair-WgrArmouryService -Name $n -StartTimeoutSeconds 35 -RestartIfRunning:$cycleUpdate
         if($fix.Started -or $fix.Enabled){$started++}
+        if($fix.Restarted){$restarted++}
         if($fix.RecoveredHang){$recovered++}
     }
     if($started -gt 0){[void]$messages.Add("已启动 $started 个奥创相关服务。")}
+    if($restarted -gt 0){[void]$messages.Add("已重启 $restarted 个更新服务。")}
     if($recovered -gt 0){[void]$messages.Add("已解除 $recovered 个卡住的服务（含更新服务）。")}
 
     try {
@@ -513,7 +545,7 @@ function Invoke-WgrArmouryCrateSafeRepair {
     elseif(-not $after.Installed){[void]$messages.Add('安装残留已处理。请再运行一次奥创官方安装包。')}
     elseif([bool]$after.UpdateServicesNeedRepair){[void]$messages.Add('更新服务仍未恢复。若服务文件已经损坏，全自动修复不能代替该组件重装；请先重启，再在奥创更新中心重试。')}
     else{[void]$messages.Add('还没有完全恢复。请再点一次全自动修复，或再运行奥创官方安装包。')}
-    if($ok -and [bool]$before.UpdateServicesNeedRepair){[void]$messages.Add('请再打开奥创更新中心，重试刚才失败的组件。')}
+    if($ok -and ($cycleUpdate -or [bool]$before.UpdateServicesNeedRepair)){[void]$messages.Add('请再打开奥创更新中心，重试刚才失败的组件。')}
 
     $detail=($messages | Where-Object { $_ }) -join ' '
     if(-not $detail){$detail='奥创安装/启动修复已跑完。'}

@@ -520,27 +520,28 @@ function Get-SystemSnapshot([switch]$Force) {
         } catch {}
     }
     if ($crate -and [bool]$crate.Has501 -and ($codes -notcontains '501')) { $codes = @($codes + '501') }
-    if ($crate -and -not [bool]$crate.UpdateServicesNeedRepair) {
-        $hasUpdateErr = @($codes | Where-Object { $_ -match '^(4151|4152)$' }).Count -gt 0
-        if ($hasUpdateErr -and (Get-Command Test-WgrArmouryServiceNeedsRepair -ErrorAction SilentlyContinue)) {
-            $updateNames = @(Get-WgrArmouryUpdateServiceNames)
-            $bad = @()
-            foreach ($s in @($crate.Services)) {
-                if ($s.Name -notin $updateNames) { continue }
-                if (Test-WgrArmouryServiceNeedsRepair -Name ([string]$s.Name) -Exists ([bool]$s.Exists) -Status ([string]$s.Status) -StartType ([string]$s.StartType) -HangEvents @() -UpdateErrorActive) {
-                    $bad += [string]$s.Name
+    if ($crate -and (Get-Command Test-WgrArmouryHasCurrentUpdateError -ErrorAction SilentlyContinue) -and (Test-WgrArmouryHasCurrentUpdateError $codes)) {
+        try {
+            $crate.UpdateServicesNeedRepair = $true
+            if (-not [string]$crate.UpdateServiceIssue) {
+                $failCodes = @($codes | Where-Object { [string]$_ -match '^(4151|4152)$' }) -join '/'
+                $updateNames = @(Get-WgrArmouryUpdateServiceNames)
+                $bad = @()
+                if (Get-Command Test-WgrArmouryServiceNeedsRepair -ErrorAction SilentlyContinue) {
+                    foreach ($s in @($crate.Services)) {
+                        if ($s.Name -notin $updateNames) { continue }
+                        if (-not [bool]$s.Exists -or [string]$s.Status -ne 'Running' -or [string]$s.StartType -eq 'Disabled' -or [string]$s.Status -match '(?i)Pending') {
+                            $bad += [string]$s.Name
+                        }
+                    }
+                }
+                if ($bad.Count -gt 0) {
+                    $crate.UpdateServiceIssue = "奥创组件更新失败（$failCodes），且更新服务 $($bad -join '、') 没有在运行。会重启更新服务并清理安装残留。"
+                } else {
+                    $crate.UpdateServiceIssue = "奥创组件更新失败（$failCodes）。会重启更新服务并清理安装残留，请再在更新中心重试该组件。"
                 }
             }
-            if ($bad.Count -gt 0) {
-                try {
-                    $crate.UpdateServicesNeedRepair = $true
-                    if (-not [string]$crate.UpdateServiceIssue) {
-                        $failCodes = @($codes | Where-Object { $_ -match '^(4151|4152)$' }) -join '/'
-                        $crate.UpdateServiceIssue = "奥创组件更新失败（$failCodes），且更新服务 $($bad -join '、') 没有在运行。"
-                    }
-                } catch {}
-            }
-        }
+        } catch {}
     }
     if ($crate -and [bool]$crate.UpdateServicesNeedRepair -and $health -eq 'MANUAL') {
         $health = 'NEEDS_REPAIR'
