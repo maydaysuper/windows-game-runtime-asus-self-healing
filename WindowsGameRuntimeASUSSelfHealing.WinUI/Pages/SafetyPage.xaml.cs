@@ -43,6 +43,8 @@ public sealed partial class SafetyPage : Page
             var updateCodes = codes.Where(IsAsusUpdateError).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             var launchNeeded = r.Payload.Bool("ArmouryCrateNeedsRepair");
             var launchIssue = r.Payload.String("ArmouryCrateIssue");
+            var updateSvcNeeded = r.Payload.Bool("ArmouryUpdateServicesNeedRepair");
+            var updateSvcIssue = r.Payload.String("ArmouryUpdateServiceIssue");
             var components = r.Payload.Array("Components")
                 .Select(PageHelpers.ToComponent)
                 .Where(x => AsusGroups.Contains(x.Group, StringComparer.OrdinalIgnoreCase))
@@ -61,11 +63,26 @@ public sealed partial class SafetyPage : Page
                 _launchEligible = true;
             }
 
+            if (updateSvcNeeded)
+            {
+                _asusErrors.Add(new PreflightItem
+                {
+                    Name = "奥创更新失败",
+                    Status = "FAIL",
+                    Detail = string.IsNullOrWhiteSpace(updateSvcIssue)
+                        ? "更新服务异常，组件更新会出现 4151。可以全自动修复：恢复更新服务、清理安装残留。"
+                        : updateSvcIssue
+                });
+                _launchEligible = true;
+            }
+
             foreach (var code in updateCodes)
             {
                 var isKnown = code.Contains("4151", StringComparison.OrdinalIgnoreCase)
                     || code.Contains("4152", StringComparison.OrdinalIgnoreCase);
                 if (code.Contains("501", StringComparison.OrdinalIgnoreCase) || code.Contains("601", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (updateSvcNeeded && isKnown)
                     continue;
                 _asusErrors.Add(new PreflightItem
                 {
@@ -103,7 +120,7 @@ public sealed partial class SafetyPage : Page
             else if (_launchEligible)
             {
                 PlanInfo.Title = "结论：可以全自动修复";
-                PlanInfo.Message = "501 或打不开可以一键修。会弹出系统确认。笔记本和台式机都能用。";
+                PlanInfo.Message = "501、打不开或更新服务异常可以一键修。会弹出系统确认。笔记本和台式机都能用。";
                 PlanInfo.Severity = InfoBarSeverity.Warning;
                 AutoRepairButton.IsEnabled = true;
             }
@@ -228,7 +245,7 @@ public sealed partial class SafetyPage : Page
     private async void AutoRepairButton_Click(object sender, RoutedEventArgs e)
     {
         if (!_launchEligible && !_eligible) return;
-        var confirmed = await PageHelpers.ConfirmAsync(this, "全自动修复奥创", "接下来会弹出系统确认。会清理安装残留、检查 C++、拉起奥创服务并尝试打开。不会卸显卡驱动，也不会套未知新版本的旧方案。", "开始修复");
+        var confirmed = await PageHelpers.ConfirmAsync(this, "全自动修复奥创", "接下来会弹出系统确认。会清理安装残留、检查 C++、拉起奥创和更新服务并尝试打开。不会卸显卡驱动，也不会套未知新版本的旧方案。", "开始修复");
         if (!confirmed) return;
         AutoRepairButton.IsEnabled = false;
         ExecuteButton.IsEnabled = false;
