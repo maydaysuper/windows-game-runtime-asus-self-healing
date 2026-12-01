@@ -432,11 +432,24 @@ if 'Get-WgrArmouryRepairUpdateCodes $armAll' in snap and '$historyWindow = 180' 
     ok('snapshot keeps 4151/4152 repair codes from the 180-minute evidence window')
 else:
     fail('snapshot still limits 4151 auto-repair codes to the 15-minute active window')
+if 'Get-DiagnosticRows $armAll' in snap and 'function Resolve-ArmouryCrateRepairGroup' in snap and 'function Get-ArmouryRecipeEvidence' in snap:
+    ok('HAL recipe matching uses the 180-minute evidence set')
+else:
+    fail('HAL recipe matching still uses only the 15-minute ActiveArmoury cut')
+if 'Get-DiagnosticRows $activeArmoury' in snap:
+    fail('diagnostic rows still ignore 16-180 minute Armoury evidence')
+else:
+    ok('diagnostic rows are no longer limited to 15-minute ActiveArmoury')
 safety=(PROJ/'Pages'/'SafetyPage.xaml.cs').read_text(encoding='utf-8')
 if 'hasCurrentUpdateError' in safety and '_launchEligible = true' in safety:
     ok('SafetyPage enables auto-repair for a current 4151/4152')
 else:
     fail('SafetyPage still leaves a current 4151 as diagnose-only')
+load=safety.split('LoadAsusErrorsAsync',1)[1].split('AsusPlan_Click',1)[0]
+if 'RecommendedGroup' in load and '_planGroup =' in load:
+    ok('SafetyPage load stores DASHBOARD RecommendedGroup for auto-repair')
+else:
+    fail('SafetyPage load still leaves _planGroup empty so auto-repair cannot reach HAL')
 if '现在不能全自动修复' in safety and 'result.UserTitle' in safety and 'await LoadAsusErrorsAsync()' in safety.split('AutoRepairButton_Click',1)[1]:
     ok('SafetyPage auto-repair click does not silently return and reloads after repair')
 else:
@@ -670,6 +683,25 @@ if "Get-VgaMsiRepairRebootMessage" in vga and '更新中心' in vga: ok('3010 re
 else: fail('3010 reboot messaging missing')
 if 'AllowedKeys=@(\'Patriot\',\'VGA\',\'VGA93347\')' in rc and 'Invoke-Vga93347MsiRepair' in rc: ok('PV policy allows VGA93347 and dispatches MSI repair')
 else: fail('RepairCenter policy/dispatch missing VGA93347')
+
+fn=rc.split('function Invoke-ArmouryCrateRepairHeadless',1)[1].split('\nfunction ',1)[0]
+if 'Resolve-ArmouryCrateRepairGroup' in fn and 'Merge-ArmouryCrateHalResult' in fn and 'Invoke-ASUSRepairHeadless' in fn:
+    ok('empty Group crate repair resolves a verified HAL group')
+else:
+    fail('headless crate repair still skips HAL when Group is empty')
+hal_block=fn.split('if ($resolved -in',1)[1] if 'if ($resolved -in' in fn else fn
+if 'catch {}' in hal_block or 'catch{}' in hal_block:
+    fail('headless crate repair still swallows HAL failures with an empty catch')
+else:
+    ok('headless crate repair does not swallow HAL failures')
+if 'Get-ArmouryRecipeEvidence $Snap' in rc:
+    ok('ASUS eligibility uses 180-minute recipe evidence')
+else:
+    fail('ASUS eligibility still requires a 15-minute ActiveArmoury hit')
+if (ROOT/'Tests'/'Unit'/'ArmouryCrateHeadless.Tests.ps1').exists():
+    ok('Pester empty-group / 180-minute / HAL-failure tests')
+else:
+    fail('Tests/Unit/ArmouryCrateHeadless.Tests.ps1 missing')
 
 report=Path(tempfile.gettempdir())/f"STATIC_VALIDATION_v{bj['Version']}.txt"
 lines=[f"Windows Game Runtime / ASUS Armoury Self-Healing Center v{bj['Version']}",f'Local source-invariant validation: {len(passes)} PASS / {len(failures)} FAIL','']

@@ -852,7 +852,7 @@ function Get-ASUSRepairEligibility([string]$Group,[object]$Snap) {
     foreach($tr in @($targetRows)){
         $d=Get-DefinitionByKey ([string]$tr.Key)
         if(-not $d){continue}
-        $inc=@($Snap.ActiveArmoury|Where-Object{$_.Key -eq $d.Key -and $_.Code -eq [string]$d.ExpectedCode})
+        $inc=@(Get-ArmouryRecipeEvidence $Snap|Where-Object{$_.Key -eq $d.Key -and $_.Code -eq [string]$d.ExpectedCode})
         if($inc.Count -eq 0){$reasons+="$($d.Key) 没有与当前修复计划匹配的活动 Armoury 事件";continue}
         $profiles=@($inc|ForEach-Object{[string]$_.Profile}|Where-Object{$_}|Sort-Object -Unique)
         if($profiles.Count -gt 0 -and $profiles -notcontains [string]$d.Profile){$reasons+="$($d.Key) 活动事件 Profile 不匹配：actual=$($profiles -join ',') expected=$($d.Profile)"}
@@ -1501,6 +1501,28 @@ function Get-ArmouryCrateLaunchHealth {
     return Get-WgrArmouryCrateLaunchHealth -SkipLogScan
 }
 
+function Merge-ArmouryCrateHalResult([object]$ServiceResult, [object]$HalResult, [string]$HalError='') {
+    if (-not $ServiceResult) {
+        $ServiceResult = [PSCustomObject]@{Success=$false;Detail='';State='FAILED'}
+    }
+    if ($HalError) {
+        $ServiceResult.Success = $false
+        if ($ServiceResult.PSObject.Properties['State']) { $ServiceResult.State = 'FAILED' }
+        $ServiceResult.Detail = (([string]$ServiceResult.Detail + ' ' + $HalError).Trim())
+        return $ServiceResult
+    }
+    if (-not $HalResult -or -not [bool]$HalResult.Success) {
+        $ServiceResult.Success = $false
+        if ($ServiceResult.PSObject.Properties['State']) { $ServiceResult.State = 'FAILED' }
+        $fail = if ($HalResult -and [string]$HalResult.Detail) { [string]$HalResult.Detail } else { 'HAL 修复未成功' }
+        $ServiceResult.Detail = (([string]$ServiceResult.Detail + ' ' + $fail).Trim())
+        return $ServiceResult
+    }
+    $extra = [string]$HalResult.Detail
+    if ($extra) { $ServiceResult.Detail = (([string]$ServiceResult.Detail + ' ' + $extra).Trim()) }
+    return $ServiceResult
+}
+
 function Invoke-ArmouryCrateRepairHeadless([string]$Group='') {
     if (-not (Get-AdminState)) { throw 'Elevated broker required' }
     Import-ArmouryCrateSafeRepair
@@ -1515,16 +1537,18 @@ function Invoke-ArmouryCrateRepairHeadless([string]$Group='') {
         }
     } catch {}
     $r = Invoke-WgrArmouryCrateSafeRepair -CycleUpdateServices:$cycle -ActiveErrorCodes $codes
-    if ($Group -in @('PV','HOLTEK','ENE')) {
-        try {
-            if(-not $snap){ $snap = Get-SystemSnapshot -Force }
-            $elig = Get-ASUSRepairEligibility $Group $snap
-            if ($elig.Eligible) {
-                $hal = Invoke-ASUSRepairHeadless $Group
-                $extra = [string]$hal.Detail
-                if ($extra) { $r.Detail = ([string]$r.Detail + ' ' + $extra).Trim() }
+    if(-not $snap){ $snap = Get-SystemSnapshot -Force }
+    $resolved = Resolve-ArmouryCrateRepairGroup $Group $snap
+    if ($resolved -in @('PV','HOLTEK','ENE')) {
+        $elig = Get-ASUSRepairEligibility $resolved $snap
+        if ($elig.Eligible) {
+            try {
+                $hal = Invoke-ASUSRepairHeadless $resolved
+                $r = Merge-ArmouryCrateHalResult $r $hal
+            } catch {
+                $r = Merge-ArmouryCrateHalResult $r $null $_.Exception.Message
             }
-        } catch {}
+        }
     }
     return $r
 }

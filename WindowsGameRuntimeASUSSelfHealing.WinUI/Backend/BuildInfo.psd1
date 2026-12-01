@@ -1,8 +1,8 @@
 ﻿@{
     SchemaVersion = 8
     Product = '奥创修复中心'
-    Version = '4.6.9'
-    BuildId = '20261201.wpf.27'
+    Version = '4.6.10'
+    BuildId = '20261202.wpf.29'
     Channel = 'Stable'
     Frontend = 'WPF / .NET 10'
     ReportSchemaVersion = 4
@@ -14,7 +14,7 @@
     PackageManagement = 'NuGet Central Package Management'
     CapabilityBaseline = 'CapabilityBaseline.json'
     CapabilityBaselineSHA256 = 'c9dea8070e8fe4ddb381673fdb83dd8343cdba831bfb59fcbb9dc20239fd41ae'
-    EngineSHA256 = '0ac63e07507cee0c323507d9d5625671df91385f9cca9f0fce3fce67b03b11a4'
+    EngineSHA256 = '9e008e76ef551cd2513cc33b704739fcdb53b72e6e00e38ded9ccf1e211837da'
     BrokerSHA256 = 'b766c6d6078fdebb038d8dd13cc520a8784301ada3c655e19ac2c1ad11a15abf'
     BootstrapSHA256 = '571477cdfee70df36a64e1f4e6854d9f92ef1586f60e108c8063b4614a0be130'
     UiBridgeSHA256 = '7cd9f022068870fd94e32447e8a7eea2f234a60de79dc13f6ffae8adbac1869c'
@@ -25,7 +25,7 @@
     AtomicPolicyExecutorSHA256 = '158a191ff85843aa8991583ae51af1f8ae9941c81df00a5e59c5cdbae527b995'
     RecipeCatalogSHA256 = 'a0166307ae062c7c06e46c52c7194261f2b6b8bb6cd32074a5d35a7cac7e3db6'
     RuntimeEngineSHA256 = '881cb836a412b25b4cb37e2873cd1b1517f592e84b0c7aed69dcdebede838137'
-    SnapshotEngineSHA256 = '1ef397001b35d0469ec9e0138d47583dcb3cdafe5a784e868e897a6038e101e4'
+    SnapshotEngineSHA256 = '28b274d8897bb65606c5d8bb7b45c07d75772585c663c072ffa70e2e9bc8cf6c'
     VgaMsiRepairSHA256 = 'da0730f8e10d65295507c92258e894630031219d0ef64059fdb814d28adf328c'
     LegacyAdapterHashes = @{
         PV = 'bff8e7ded470438834f00eeb5efb4cae3312c8e6b919052a9a6161bb8a5f6a04'

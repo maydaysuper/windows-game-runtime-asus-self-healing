@@ -40,6 +40,9 @@ public sealed partial class SafetyPage : Page
             _launchEligible = false;
             if (!r.Success) throw new InvalidOperationException(r.Error);
 
+            var recommended = r.Payload.String("RecommendedGroup");
+            _planGroup = recommended is "PV" or "HOLTEK" or "ENE" ? recommended : "";
+
             var codes = r.Payload.StringArray("ActiveErrorCodes");
             var updateCodes = codes.Where(IsAsusUpdateError).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             var launchNeeded = r.Payload.Bool("ArmouryCrateNeedsRepair");

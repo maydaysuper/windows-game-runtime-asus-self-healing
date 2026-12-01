@@ -491,6 +491,29 @@ function Get-RecommendedRepairGroup([object[]]$Rows,[object[]]$ActiveArmoury) {
     return $null
 }
 
+function Get-ArmouryRecipeEvidence([object]$Snap) {
+    if (-not $Snap) { return @() }
+    $items = @()
+    foreach ($name in @('ActiveArmoury','HistoryArmoury')) {
+        $prop = $Snap.PSObject.Properties[$name]
+        if ($prop -and $prop.Value) { $items += @($prop.Value) }
+    }
+    return @($items)
+}
+
+function Resolve-ArmouryCrateRepairGroup([string]$Group='', [object]$Snap=$null) {
+    if ($Group -in @('PV','HOLTEK','ENE')) { return $Group }
+    if (-not $Snap) { return '' }
+    $recommended = [string]$Snap.RecommendedGroup
+    if ($recommended -in @('PV','HOLTEK','ENE')) { return $recommended }
+    foreach ($g in @('PV','HOLTEK','ENE')) {
+        if (@($Snap.Rows | Where-Object { $_.Group -eq $g -and $_.Status -eq 'REPAIR' }).Count -gt 0) {
+            return $g
+        }
+    }
+    return ''
+}
+
 function Get-SystemSnapshot([switch]$Force) {
     $now = Get-Date
     if (-not $Force -and $script:SnapshotCache -and (($now - $script:SnapshotCacheTime).TotalSeconds -lt 15)) {
@@ -511,7 +534,7 @@ function Get-SystemSnapshot([switch]$Force) {
     # Correlation is computed only after the active windows are materialized.
     # Scores group evidence for display/incident management only; they never grant repair permission.
     $correlated = @(Get-CorrelatedIncidents $activeArmoury $activeMsi)
-    $rows = @(Get-DiagnosticRows $activeArmoury)
+    $rows = @(Get-DiagnosticRows $armAll)
     $rows += @(Get-RuntimeDiagnosticRows)
     $pending = Get-PendingRepair
     $repair = @($rows | Where-Object { $_.Status -eq 'REPAIR' })
@@ -535,7 +558,7 @@ function Get-SystemSnapshot([switch]$Force) {
     $diff = @(Get-VersionDiff $rows)
     $codes = @($activeArmoury | Select-Object -ExpandProperty Code -Unique | Sort-Object)
     # 4151/4152 stay repair-eligible for the 180-minute history window already scanned
-    # by Get-ArmouryErrorEvidence. HAL rows still use the 15-minute ActiveArmoury cut.
+    # by Get-ArmouryErrorEvidence. HAL recipe matching uses the same 180-minute set.
     if (Get-Command Get-WgrArmouryRepairUpdateCodes -ErrorAction SilentlyContinue) {
         foreach ($c in @(Get-WgrArmouryRepairUpdateCodes $armAll)) {
             if ($codes -notcontains $c) { $codes = @($codes + $c) }
