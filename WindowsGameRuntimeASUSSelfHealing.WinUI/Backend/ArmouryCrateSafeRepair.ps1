@@ -75,19 +75,53 @@ function Test-WgrArmouryServiceNeedsRepair {
         [string]$Status,
         [string]$StartType,
         [object[]]$HangEvents,
-        [switch]$UpdateErrorActive
+        [switch]$UpdateErrorActive,
+        [switch]$ImageMissing
     )
     if(-not $Exists){return $false}
     if([string]$StartType -eq 'Disabled'){return $true}
     if([string]$Status -match '(?i)Pending'){return $true}
     $hit=@($HangEvents | Where-Object { Test-WgrArmouryEventTargetsService ([string]$_.Message) $Name })
     if($hit.Count -gt 0){return $true}
+    if($ImageMissing){return $true}
+    if([string]$StartType -eq 'Automatic' -and [string]$Status -ne 'Running'){return $true}
     if($UpdateErrorActive){return $true}
     return $false
 }
 
+function Test-WgrArmouryServiceImagePathMissing {
+    param(
+        [AllowNull()]
+        [AllowEmptyString()]
+        [object]$PathName,
+        [switch]$Queried
+    )
+    if(-not $Queried){return $false}
+    $raw=[string]$PathName
+    if([string]::IsNullOrWhiteSpace($raw)){return $true}
+    $exe=''
+    if($raw -match '^\s*"([^"]+)"'){ $exe=$Matches[1] }
+    elseif($raw -match '(?i)^\s*([^"]+?\.exe)'){ $exe=$Matches[1].Trim() }
+    else { $exe=($raw.Trim() -split '\s+',2)[0].Trim('"') }
+    if([string]::IsNullOrWhiteSpace($exe)){return $true}
+    return -not (Test-Path -LiteralPath $exe)
+}
+
+function Get-WgrArmouryServiceImagePath([string]$Name) {
+    try {
+        $escaped=([string]$Name).Replace("'","''")
+        $svc=Get-CimInstance -ClassName Win32_Service -Filter "Name='$escaped'" -ErrorAction SilentlyContinue
+        if(-not $svc){return $null}
+        return [string]$svc.PathName
+    } catch { return $null }
+}
+
 function Test-WgrArmouryHasCurrentUpdateError([string[]]$Codes) {
     return (@($Codes | Where-Object { [string]$_ -match '^(4151|4152)$' }).Count -gt 0)
+}
+
+function Get-WgrArmouryRepairUpdateCodes([object[]]$Incidents) {
+    return @($Incidents | Where-Object { [string]$_.Code -match '^(4151|4152)$' } | Select-Object -ExpandProperty Code -Unique)
 }
 
 function Get-WgrArmouryCratePlanDecision {
@@ -313,7 +347,14 @@ function Get-WgrArmouryCrateLaunchHealth([switch]$SkipLogScan) {
     foreach($n in $updateNames){
         $row=@($svc | Where-Object { $_.Name -eq $n } | Select-Object -First 1)
         if(-not $row){continue}
-        if(Test-WgrArmouryServiceNeedsRepair -Name $n -Exists ([bool]$row.Exists) -Status ([string]$row.Status) -StartType ([string]$row.StartType) -HangEvents $hangEvents){
+        $imageMissing=$false
+        if([bool]$row.Exists){
+            $pathName=Get-WgrArmouryServiceImagePath $n
+            if($null -ne $pathName){
+                $imageMissing=Test-WgrArmouryServiceImagePathMissing -PathName $pathName -Queried
+            }
+        }
+        if(Test-WgrArmouryServiceNeedsRepair -Name $n -Exists ([bool]$row.Exists) -Status ([string]$row.Status) -StartType ([string]$row.StartType) -HangEvents $hangEvents -ImageMissing:$imageMissing){
             $updateNeed=$true
             $updateBad += $n
         }

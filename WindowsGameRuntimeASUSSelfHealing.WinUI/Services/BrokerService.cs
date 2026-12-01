@@ -54,9 +54,13 @@ public sealed class BrokerService : IDisposable
             try { process = Process.Start(psi); }
             catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
             {
-                return new BrokerExecutionResult(false, "用户取消了 UAC 提权。", "UAC_CANCELLED", "");
+                return new BrokerExecutionResult(false, "系统确认被拒绝，没有继续修复。", "UAC_CANCELLED", "");
             }
-            if (process is null) return new BrokerExecutionResult(false, "Elevated Broker 未启动。", "BROKER_START_FAILED", "");
+            catch (System.ComponentModel.Win32Exception ex)
+            {
+                return new BrokerExecutionResult(false, "Broker 没拉起（系统确认失败，错误码 " + ex.NativeErrorCode + "）。", "BROKER_START_FAILED", "");
+            }
+            if (process is null) return new BrokerExecutionResult(false, "Broker 没拉起。", "BROKER_START_FAILED", "");
 
             using (process)
             {

@@ -34,6 +34,7 @@ public sealed partial class SafetyPage : Page
     {
         try
         {
+            AutoRepairButton.IsEnabled = false;
             using var r = await _backend.RunAsync("DASHBOARD", force: true, timeout: TimeSpan.FromMinutes(2));
             _asusErrors.Clear();
             _launchEligible = false;
@@ -121,7 +122,7 @@ public sealed partial class SafetyPage : Page
             else if (_launchEligible)
             {
                 PlanInfo.Title = "结论：可以全自动修复";
-                PlanInfo.Message = "501、打不开或当前 4151/4152 更新错误可以一键修。会弹出系统确认。笔记本和台式机都能用。";
+                PlanInfo.Message = "501、打不开、更新服务故障或近 3 小时内的 4151/4152 可以一键修。会弹出系统确认。笔记本和台式机都能用。";
                 PlanInfo.Severity = InfoBarSeverity.Warning;
                 AutoRepairButton.IsEnabled = true;
             }
@@ -143,6 +144,7 @@ public sealed partial class SafetyPage : Page
         catch (Exception ex)
         {
             _asusErrors.Clear();
+            AutoRepairButton.IsEnabled = false;
             PlanInfo.Title = "检测失败";
             PlanInfo.Severity = InfoBarSeverity.Error;
             PlanInfo.Message = CustomerCopy.Plain(ex.Message);
@@ -207,7 +209,7 @@ public sealed partial class SafetyPage : Page
         if (launchEligible)
         {
             PlanInfo.Title = "结论：可以全自动修复";
-            PlanInfo.Message = "点「全自动修复」后会弹出系统确认。会修 501 / 打不开 / 当前 4151 更新错误，有已验证灯效错误也会一起修。";
+            PlanInfo.Message = "点「全自动修复」后会弹出系统确认。会修 501 / 打不开 / 近 3 小时内的 4151 更新错误，有已验证灯效错误也会一起修。";
             PlanInfo.Severity = InfoBarSeverity.Success;
             return;
         }
@@ -245,7 +247,15 @@ public sealed partial class SafetyPage : Page
 
     private async void AutoRepairButton_Click(object sender, RoutedEventArgs e)
     {
-        if (!_launchEligible && !_eligible) return;
+        if (!_launchEligible && !_eligible)
+        {
+            await LoadAsusErrorsAsync();
+            if (!_launchEligible && !_eligible)
+            {
+                await PageHelpers.ShowAsync(this, "现在不能全自动修复", "没有检测到可修的 501、打不开、更新服务故障或近 3 小时内的 4151/4152。空闲的手动停止服务不会自动拉起。");
+                return;
+            }
+        }
         var confirmed = await PageHelpers.ConfirmAsync(this, "全自动修复奥创", "接下来会弹出系统确认。会清理安装残留、检查 C++、拉起奥创和更新服务并尝试打开。不会卸显卡驱动，也不会套未知新版本的旧方案。", "开始修复");
         if (!confirmed) return;
         AutoRepairButton.IsEnabled = false;
@@ -256,9 +266,7 @@ public sealed partial class SafetyPage : Page
             var group = _planGroup is "PV" or "HOLTEK" or "ENE" ? _planGroup : SelectedGroup();
             var result = await _broker.ExecuteAsync("ASUS_CRATE_REPAIR", group);
             await App.Services.Workflow.RecordBrokerResultAsync("ASUS_CRATE", group, result.Success, result.State, result.Detail);
-            await PageHelpers.ShowAsync(this, result.Success ? "修复已返回" : "修复未完成", CustomerCopy.Plain(result.Detail));
-            _launchEligible = false;
-            _eligible = false;
+            await PageHelpers.ShowAsync(this, result.UserTitle, CustomerCopy.Plain(result.Detail));
         }
         catch (Exception ex)
         {
