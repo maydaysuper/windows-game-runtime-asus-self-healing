@@ -35,14 +35,12 @@ public sealed class RepairWorkflowCoordinator : IDisposable
     public Task RecordDiagnosedAsync(string detail, CancellationToken cancellationToken = default)
         => TransitionAsync(RepairWorkflowPhase.Diagnosed, "", "", false, "DIAGNOSED", detail, cancellationToken, allowRestart: true, preserveActive: true);
 
-    public Task RecordPlanAsync(string type, string group, string planState, bool eligible, string detail, CancellationToken cancellationToken = default)
+    public Task RecordPlanAsync(string type, string group, string planState, bool eligible, string detail, bool launchEligible = false, CancellationToken cancellationToken = default)
     {
-        var phase = eligible
-            ? RepairWorkflowPhase.Eligible
-            : planState == "NO_ACTION_REQUIRED"
-                ? RepairWorkflowPhase.Planned
-                : RepairWorkflowPhase.Blocked;
-        return TransitionAsync(phase, type, group, eligible, planState, detail, cancellationToken, allowRestart: true);
+        var canRepair = eligible || launchEligible;
+        var phase = RepairWorkflowRules.PhaseForPlan(eligible, launchEligible, planState);
+        var state = RepairWorkflowRules.PlanStateForRecord(canRepair, planState);
+        return TransitionAsync(phase, type, group, canRepair, state, detail, cancellationToken, allowRestart: true);
     }
 
     public Task RecordBrokerStartAsync(string type, string group, CancellationToken cancellationToken = default)
@@ -127,12 +125,12 @@ public sealed class RepairWorkflowCoordinator : IDisposable
         try
         {
             if (preserveActive && IsActiveRepairPhase(_current.Phase)) return;
-            if (!allowRestart && !CanTransition(_current.Phase, phase))
+            if (!allowRestart && !RepairWorkflowRules.CanTransition(_current.Phase, phase))
             {
                 if (IsNewCyclePhase(phase))
                     allowRestart = true;
                 else
-                    throw new InvalidOperationException($"非法修复流程跳转：{_current.Phase} -> {phase}");
+                    throw new InvalidOperationException(RepairWorkflowRules.IllegalTransitionMessage(_current.Phase, phase));
             }
 
             _current = new RepairWorkflowSnapshot(
@@ -161,28 +159,6 @@ public sealed class RepairWorkflowCoordinator : IDisposable
         => phase is RepairWorkflowPhase.BrokerRunning
             or RepairWorkflowPhase.AwaitingReboot
             or RepairWorkflowPhase.VerificationRunning;
-
-    private static bool CanTransition(RepairWorkflowPhase from, RepairWorkflowPhase to)
-    {
-        if (from == to) return true;
-        if (to is RepairWorkflowPhase.Blocked or RepairWorkflowPhase.Failed) return true;
-        return from switch
-        {
-            RepairWorkflowPhase.Idle => to is RepairWorkflowPhase.Diagnosed or RepairWorkflowPhase.Planned or RepairWorkflowPhase.Eligible,
-            RepairWorkflowPhase.Diagnosed => to is RepairWorkflowPhase.Planned or RepairWorkflowPhase.Eligible,
-            RepairWorkflowPhase.Planned => to is RepairWorkflowPhase.Diagnosed or RepairWorkflowPhase.Eligible,
-            RepairWorkflowPhase.Eligible => to == RepairWorkflowPhase.BrokerRunning,
-            RepairWorkflowPhase.BrokerRunning => to is RepairWorkflowPhase.AwaitingReboot or RepairWorkflowPhase.RepairCompleted or RepairWorkflowPhase.Observing or RepairWorkflowPhase.Verified,
-            RepairWorkflowPhase.AwaitingReboot => to is RepairWorkflowPhase.BrokerRunning or RepairWorkflowPhase.RepairCompleted or RepairWorkflowPhase.VerificationRunning,
-            RepairWorkflowPhase.RepairCompleted => to is RepairWorkflowPhase.VerificationRunning or RepairWorkflowPhase.Observing or RepairWorkflowPhase.Verified or RepairWorkflowPhase.Diagnosed or RepairWorkflowPhase.Planned or RepairWorkflowPhase.Eligible,
-            RepairWorkflowPhase.VerificationRunning => to is RepairWorkflowPhase.Observing or RepairWorkflowPhase.Verified,
-            RepairWorkflowPhase.Observing => to is RepairWorkflowPhase.Verified or RepairWorkflowPhase.Diagnosed or RepairWorkflowPhase.Planned or RepairWorkflowPhase.Eligible,
-            RepairWorkflowPhase.Verified => to is RepairWorkflowPhase.Diagnosed or RepairWorkflowPhase.Planned or RepairWorkflowPhase.Eligible,
-            RepairWorkflowPhase.Blocked => to is RepairWorkflowPhase.Diagnosed or RepairWorkflowPhase.Planned or RepairWorkflowPhase.Eligible,
-            RepairWorkflowPhase.Failed => to is RepairWorkflowPhase.Diagnosed or RepairWorkflowPhase.Planned or RepairWorkflowPhase.Eligible,
-            _ => false
-        };
-    }
 
     private static RepairWorkflowPhase MapBackendState(string state, bool success)
     {
@@ -214,4 +190,51 @@ public sealed class RepairWorkflowCoordinator : IDisposable
         => string.IsNullOrWhiteSpace(state) ? "UNKNOWN" : state.Trim().ToUpperInvariant();
 
     public void Dispose() => _gate.Dispose();
+}
+
+public static class RepairWorkflowRules
+{
+    public static RepairWorkflowPhase PhaseForPlan(bool eligible, bool launchEligible, string? planState)
+    {
+        if (eligible || launchEligible) return RepairWorkflowPhase.Eligible;
+        return string.Equals(planState, "NO_ACTION_REQUIRED", StringComparison.OrdinalIgnoreCase)
+            ? RepairWorkflowPhase.Planned
+            : RepairWorkflowPhase.Blocked;
+    }
+
+    public static string PlanStateForRecord(bool canRepair, string? planState)
+    {
+        if (canRepair && (string.IsNullOrWhiteSpace(planState)
+            || string.Equals(planState, "NO_ACTION_REQUIRED", StringComparison.OrdinalIgnoreCase)))
+            return "ELIGIBLE";
+        return string.IsNullOrWhiteSpace(planState) ? "PLANNED" : planState;
+    }
+
+    public static string IllegalTransitionMessage(RepairWorkflowPhase from, RepairWorkflowPhase to)
+    {
+        _ = (from, to);
+        return "现在不能开始这次修复。请先再点「检测问题」，确认可以修之后再试。";
+    }
+
+    public static bool CanTransition(RepairWorkflowPhase from, RepairWorkflowPhase to)
+    {
+        if (from == to) return true;
+        if (to is RepairWorkflowPhase.Blocked or RepairWorkflowPhase.Failed) return true;
+        return from switch
+        {
+            RepairWorkflowPhase.Idle => to is RepairWorkflowPhase.Diagnosed or RepairWorkflowPhase.Planned or RepairWorkflowPhase.Eligible or RepairWorkflowPhase.BrokerRunning,
+            RepairWorkflowPhase.Diagnosed => to is RepairWorkflowPhase.Planned or RepairWorkflowPhase.Eligible or RepairWorkflowPhase.BrokerRunning,
+            RepairWorkflowPhase.Planned => to is RepairWorkflowPhase.Diagnosed or RepairWorkflowPhase.Eligible or RepairWorkflowPhase.BrokerRunning,
+            RepairWorkflowPhase.Eligible => to == RepairWorkflowPhase.BrokerRunning,
+            RepairWorkflowPhase.BrokerRunning => to is RepairWorkflowPhase.AwaitingReboot or RepairWorkflowPhase.RepairCompleted or RepairWorkflowPhase.Observing or RepairWorkflowPhase.Verified,
+            RepairWorkflowPhase.AwaitingReboot => to is RepairWorkflowPhase.BrokerRunning or RepairWorkflowPhase.RepairCompleted or RepairWorkflowPhase.VerificationRunning,
+            RepairWorkflowPhase.RepairCompleted => to is RepairWorkflowPhase.VerificationRunning or RepairWorkflowPhase.Observing or RepairWorkflowPhase.Verified or RepairWorkflowPhase.Diagnosed or RepairWorkflowPhase.Planned or RepairWorkflowPhase.Eligible,
+            RepairWorkflowPhase.VerificationRunning => to is RepairWorkflowPhase.Observing or RepairWorkflowPhase.Verified,
+            RepairWorkflowPhase.Observing => to is RepairWorkflowPhase.Verified or RepairWorkflowPhase.Diagnosed or RepairWorkflowPhase.Planned or RepairWorkflowPhase.Eligible,
+            RepairWorkflowPhase.Verified => to is RepairWorkflowPhase.Diagnosed or RepairWorkflowPhase.Planned or RepairWorkflowPhase.Eligible,
+            RepairWorkflowPhase.Blocked => to is RepairWorkflowPhase.Diagnosed or RepairWorkflowPhase.Planned or RepairWorkflowPhase.Eligible,
+            RepairWorkflowPhase.Failed => to is RepairWorkflowPhase.Diagnosed or RepairWorkflowPhase.Planned or RepairWorkflowPhase.Eligible,
+            _ => false
+        };
+    }
 }

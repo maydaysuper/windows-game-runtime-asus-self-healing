@@ -251,7 +251,7 @@ else: fail('App.xaml missing Microsoft YaHei UI font stack')
 if app_xaml.find('Microsoft YaHei UI') < app_xaml.find('Segoe UI'): ok('YaHei is preferred over Segoe for CJK')
 else: fail('Segoe UI is still preferred over YaHei and will clip Chinese captions')
 coord=(PROJ/'Services'/'RepairWorkflowCoordinator.cs').read_text(encoding='utf-8')
-if 'return TransitionAsync(phase, type, group, eligible, planState, detail, cancellationToken, allowRestart: true);' in coord: ok('RecordPlan allows restart from terminal phases')
+if 'allowRestart: true' in coord.split('public Task RecordPlanAsync',1)[1].split('public Task RecordBrokerStartAsync',1)[0]: ok('RecordPlan allows restart from terminal phases')
 else: fail('RecordPlan must allowRestart so RepairCompleted can start a new Dry Run')
 active=coord.split('IsActiveRepairPhase',1)[1].split('CanTransition',1)[0]
 if 'RepairCompleted' in active: fail('RepairCompleted must not block a new diagnosis cycle')
@@ -446,6 +446,20 @@ if '系统确认被拒绝' in broker_model and 'Broker 没拉起' in broker_mode
     ok('Broker failure titles distinguish UAC, start failure, and timeout')
 else:
     fail('Broker user-facing failure titles missing')
+
+workflow=(PROJ/'Services'/'RepairWorkflowCoordinator.cs').read_text(encoding='utf-8')
+if 'launchEligible' in workflow and 'PhaseForPlan' in workflow and 'RepairWorkflowPhase.BrokerRunning' in workflow.split('RepairWorkflowPhase.Idle =>',1)[1].split('RepairWorkflowPhase.Eligible =>',1)[0] and 'RepairWorkflowPhase.BrokerRunning' in workflow.split('RepairWorkflowPhase.Planned =>',1)[1].split('RepairWorkflowPhase.Eligible =>',1)[0]:
+    ok('workflow allows confirmed repair from Idle/Planned/Diagnosed and launch-eligible plans')
+else:
+    fail('workflow still blocks Planned/Idle to BrokerRunning or ignores launch eligibility')
+if '非法修复流程跳转' in workflow:
+    fail('workflow still exposes raw phase-transition English to the user')
+else:
+    ok('workflow transition errors are plain Chinese')
+if 'launchEligible: _launchEligible' in safety:
+    ok('SafetyPage records launch eligibility when saving the plan')
+else:
+    fail('SafetyPage still records HAL Eligible only')
 if '-Depth 3' in crate and 'ASUS|Armoury|ROG' in crate and 'WaitForStatus' in crate and 'Get-SystemSnapshot -Force' not in crate:
     ok('Armoury repair limits directory walk and does not force a full snapshot')
 else:

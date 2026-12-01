@@ -14,6 +14,7 @@
    - 逐项 `WriteRegistryBackup` 失败 → 跳过该项，不删
    - 卸载残留：先写 `.reg` 再删；受保护名称（Microsoft / 奥创）不删
    - 着色器：缺目录、空目录、连续三次、占用中的文件跳过、不删缓存根目录
+   - 修复流程：4151 可一键修但灯效方案不是 Eligible、计划为不必修复时记录为 Eligible 并可进入 BrokerRunning；页加载后从 Idle 也可开始；Planned → BrokerRunning 不再抛错
 
 发布后还会：
 

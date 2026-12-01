@@ -1,8 +1,8 @@
 ﻿@{
     SchemaVersion = 8
     Product = '奥创修复中心'
-    Version = '4.6.8'
-    BuildId = '20261201.wpf.26'
+    Version = '4.6.9'
+    BuildId = '20261201.wpf.27'
     Channel = 'Stable'
     Frontend = 'WPF / .NET 10'
     ReportSchemaVersion = 4

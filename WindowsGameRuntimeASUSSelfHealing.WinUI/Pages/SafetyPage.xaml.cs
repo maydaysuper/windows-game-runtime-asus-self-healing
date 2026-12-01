@@ -185,10 +185,12 @@ public sealed partial class SafetyPage : Page
             _eligible = plan.ValueKind == System.Text.Json.JsonValueKind.Object && plan.Bool("Eligible");
             _launchEligible = r.Payload.Bool("LaunchEligible") || _launchEligible;
             var state = plan.ValueKind == System.Text.Json.JsonValueKind.Object ? plan.String("PlanState") : "NO_ACTION_REQUIRED";
+            if (_launchEligible && (string.IsNullOrWhiteSpace(state) || state == "NO_ACTION_REQUIRED"))
+                state = "ELIGIBLE";
             UpdatePlanInfo(state, _eligible, _launchEligible);
             try
             {
-                await App.Services.Workflow.RecordPlanAsync(_planType, _planGroup, state, _eligible, PlanText.Text);
+                await App.Services.Workflow.RecordPlanAsync(_planType, _planGroup, state, _eligible, PlanText.Text, launchEligible: _launchEligible);
             }
             catch (Exception wf)
             {
@@ -262,8 +264,9 @@ public sealed partial class SafetyPage : Page
         ExecuteButton.IsEnabled = false;
         try
         {
-            await App.Services.Workflow.RecordBrokerStartAsync("ASUS_CRATE", _planGroup);
             var group = _planGroup is "PV" or "HOLTEK" or "ENE" ? _planGroup : SelectedGroup();
+            await App.Services.Workflow.RecordPlanAsync("ASUS_CRATE", group, "ELIGIBLE", _eligible, "用户已确认全自动修复", launchEligible: _launchEligible || _eligible);
+            await App.Services.Workflow.RecordBrokerStartAsync("ASUS_CRATE", group);
             var result = await _broker.ExecuteAsync("ASUS_CRATE_REPAIR", group);
             await App.Services.Workflow.RecordBrokerResultAsync("ASUS_CRATE", group, result.Success, result.State, result.Detail);
             await PageHelpers.ShowAsync(this, result.UserTitle, CustomerCopy.Plain(result.Detail));
