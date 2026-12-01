@@ -116,6 +116,7 @@ function Resolve-HashLockedEngineModule([string]$Name,[string]$Expected) {
 # only in that function scope, then drops it on return (CommandNotFoundException).
 . (Resolve-HashLockedEngineModule 'RuntimeEngine.ps1' ([string]$BuildInfo.RuntimeEngineSHA256))
 . (Resolve-HashLockedEngineModule 'SnapshotEngine.ps1' ([string]$BuildInfo.SnapshotEngineSHA256))
+. (Resolve-HashLockedEngineModule 'VgaMsiRepair.ps1' ([string]$BuildInfo.VgaMsiRepairSHA256))
 
 function Write-EmbeddedBytes([string]$B64,[string]$Path) {
     try {
@@ -148,6 +149,7 @@ $Desktop = [Environment]::GetFolderPath('Desktop')
 $Known = @(
     [PSCustomObject]@{Key='Patriot';Name='Patriot Viper DRAM RGB';ProductCode='{1F9C282E-CCB4-4D8E-A5CB-7B74DFCD8C95}';UpgradeCode='';OldBundleId='{55993b50-5bec-47c8-8b2b-1aecad927e48}';TargetBundleId='';VerifiedOld='1.0.9.8';VerifiedGood='1.0.9.9';Profile='44074';Exe='AacPatriotDRAMSetup.exe';Rls='Optional Hal\4_HAL\44074';Group='PV';ExpectedCode='4151';SignerRegex='(?i)(Patriot|Creative Technology Innovation)';InstallRoot='C:\Program Files\Patriot\Aac_Patriot Viper DRAM RGB';RuntimePatterns=@('*.dll','*.exe')},
     [PSCustomObject]@{Key='VGA';Name='ASUS AURA VGA Component';ProductCode='{71BB96A6-EAC4-45AE-A17D-D3ED43FF1D14}';UpgradeCode='';OldBundleId='{8060d9de-27d3-4bb0-8ae0-4ad7bb5f44b0}';TargetBundleId='';VerifiedOld='0.0.8.2';VerifiedGood='0.0.8.3';Profile='70216';Exe='AacVGASetup.exe';Rls='TUF-RTX5080\4_HAL\70216';Group='PV';ExpectedCode='4151';SignerRegex='(?i)(ASUS|ASUSTeK)';InstallRoot='C:\Program Files\ASUS\AacVGAHal';RuntimePatterns=@('*.dll','*.exe')},
+    $(if(Get-Command Get-Vga93347Package -ErrorAction SilentlyContinue){$v93347=Get-Vga93347Package;[PSCustomObject]@{Key=[string]$v93347.Key;Name=[string]$v93347.DisplayName;ProductCode=[string]$v93347.ProductCode;UpgradeCode=[string]$v93347.UpgradeCode;OldBundleId='';TargetBundleId='';VerifiedOld=[string]$v93347.VerifiedOld;VerifiedGood=[string]$v93347.VerifiedGood;Profile=[string]$v93347.Profile;Exe=[string]$v93347.ExeName;Rls='TUF-RTX5080\4_HAL\93347';Group='PV';ExpectedCode=[string]$v93347.ExpectedCode;SignerRegex='(?i)(ASUS|ASUSTeK)';InstallRoot=[string]$v93347.InstallRoot;RuntimePatterns=@('*.dll','*.exe');RepairMethod=[string]$v93347.RepairMethod;PackageSha256=[string]$v93347.ZipSha256;MsiSha256=[string]$v93347.MsiSha256}}),
     [PSCustomObject]@{Key='Holtek';Name='Universal Holtek RGB DRAM';ProductCode='{826388E4-E31F-4514-948B-3BB954FB3EAF}';UpgradeCode='{BF3A35A7-E56A-4558-9BA6-EDA8CC21C261}';OldBundleId='{9a732423-e2f4-47d0-87ab-ef745c7dba69}';TargetBundleId='{28efb5e7-4406-4c29-925c-106483460038}';VerifiedOld='1.0.0.7';VerifiedGood='1.0.0.8';Profile='44075';Exe='AacUHDRAMSetup.exe';Rls='Optional Hal\4_HAL\44075';Group='HOLTEK';ExpectedCode='4151';SignerRegex='(?i)(Holtek|ASUS|ASUSTeK)';InstallRoot='C:\Program Files\PD\Aac_Universal Holtek RGB DRAM';RuntimePatterns=@('*.dll','*.exe')},
     [PSCustomObject]@{Key='ENE';Name='ENE_EHD_M2_HAL';ProductCode='{37A48B7F-D4EA-4863-844E-A284E2AA3C5D}';UpgradeCode='{81613800-C5C6-4E2F-ACBD-5D8F169BC6D8}';OldBundleId='{6a0e18d7-c33b-4c8c-aa31-4beedf5956c6}';TargetBundleId='{04565624-f1c4-428e-80e8-0c3af195fb79}';VerifiedOld='1.0.17.0';VerifiedGood='1.0.18.0';Profile='44066';Exe='AacSetup_ENE_EHD_M2.exe';Rls='Optional Hal\4_HAL\AacSetup_44066';Group='ENE';ExpectedCode='4152';SignerRegex='(?i)(ENE|ASUS|ASUSTeK)';InstallRoot='C:\Program Files\ENE\Aac_ENE_EHD_M2_HAL';RuntimePatterns=@('AacHal_x64.dll','AacHal_x86.dll')}
 )
@@ -426,7 +428,7 @@ function Get-RecoveryEvidence([object]$Def,[object]$Fingerprint) {
 try{[void](Write-ComponentIdentityManifest)}catch{}
 
 $RepairPolicies=@{
-    PV=[PSCustomObject]@{ModuleKey='PV';AllowedKeys=@('Patriot','VGA');AllowedServices=@('ArmouryCrateService','ROG Live Service','LightingService');AllowedWriteRoots=@('C:\ProgramData\ASUS4151TargetedFix','C:\Program Files\Patriot\Aac_Patriot Viper DRAM RGB','C:\Program Files\ASUS\AacVGAHal','C:\Windows\Installer\SourceHash{1F9C282E-CCB4-4D8E-A5CB-7B74DFCD8C95}','C:\Windows\Installer\SourceHash{71BB96A6-EAC4-45AE-A17D-D3ED43FF1D14}')}
+    PV=[PSCustomObject]@{ModuleKey='PV';AllowedKeys=@('Patriot','VGA','VGA93347');AllowedServices=@('ArmouryCrateService','ROG Live Service','LightingService');AllowedWriteRoots=@('C:\ProgramData\ASUS4151TargetedFix','C:\Program Files\Patriot\Aac_Patriot Viper DRAM RGB','C:\Program Files\ASUS\AacVGAHal','C:\Windows\Installer\SourceHash{1F9C282E-CCB4-4D8E-A5CB-7B74DFCD8C95}','C:\Windows\Installer\SourceHash{71BB96A6-EAC4-45AE-A17D-D3ED43FF1D14}')}
     HOLTEK=[PSCustomObject]@{ModuleKey='HOLTEK';AllowedKeys=@('Holtek');AllowedServices=@('ArmouryCrateService','ROG Live Service','LightingService');AllowedWriteRoots=@('C:\ProgramData\ASUSCoreHAL4151Fix','C:\Program Files\PD\Aac_Universal Holtek RGB DRAM','C:\Windows\Installer\SourceHash{826388E4-E31F-4514-948B-3BB954FB3EAF}')}
     ENE=[PSCustomObject]@{ModuleKey='ENE';AllowedKeys=@('ENE');AllowedServices=@('ArmouryCrateService','ROG Live Service','LightingService');AllowedWriteRoots=@('C:\ProgramData\ASUS_ENE_M2_4152_Fix','C:\Program Files\ENE\Aac_ENE_EHD_M2_HAL','C:\Windows\Installer\SourceHash{37A48B7F-D4EA-4863-844E-A284E2AA3C5D}')}
 }
@@ -450,13 +452,19 @@ function Test-ComponentRepairIdentity([object]$Def,[object]$Fingerprint) {
         if($relatedCodes -notcontains [string]$Def.ProductCode){$block+="UpgradeCode 关系验证失败：$($Fingerprint.UpgradeCode) 未枚举到目标 ProductCode"}
         elseif($Fingerprint.UpgradeCodeSource -eq 'InstalledMSIProperty'){$warn+="UpgradeCode 来自已安装 MSI Property 动态解析：$($Fingerprint.UpgradeCode)"}
     }else{$warn+='无法从内置规则或已安装 MSI LocalPackage 解析 UpgradeCode；使用 ProductCode + Profile + 签名 + Bundle 多因子验证'}
-    if(-not $Fingerprint.TargetInstaller.Found){$block+="目标安装器未找到：$($Def.Exe)"}
-    elseif(-not $Fingerprint.TargetInstaller.Trust.Valid){$block+="目标安装器签名/发布者不符合策略：$($Fingerprint.TargetInstaller.Trust.Signature) / $($Fingerprint.TargetInstaller.Trust.Signer)"}
-    else{
-        $tv=Normalize-VersionText ([string]$Fingerprint.TargetInstaller.Trust.ProductVersion);if(-not $tv){$tv=Normalize-VersionText ([string]$Fingerprint.TargetInstaller.Trust.FileVersion)}
-        if($tv -ne [string]$Def.VerifiedGood){$block+="目标安装器版本不是已验证版本：actual=$tv expected=$($Def.VerifiedGood)"}
+    $msiRecipe=(Get-Command Test-IsMsiUninstallThenInstall -ErrorAction SilentlyContinue) -and (Test-IsMsiUninstallThenInstall $Def)
+    if(-not $msiRecipe){
+        if(-not $Fingerprint.TargetInstaller.Found){$block+="目标安装器未找到：$($Def.Exe)"}
+        elseif(-not $Fingerprint.TargetInstaller.Trust.Valid){$block+="目标安装器签名/发布者不符合策略：$($Fingerprint.TargetInstaller.Trust.Signature) / $($Fingerprint.TargetInstaller.Trust.Signer)"}
+        else{
+            $tv=Normalize-VersionText ([string]$Fingerprint.TargetInstaller.Trust.ProductVersion);if(-not $tv){$tv=Normalize-VersionText ([string]$Fingerprint.TargetInstaller.Trust.FileVersion)}
+            if($tv -ne [string]$Def.VerifiedGood){$block+="目标安装器版本不是已验证版本：actual=$tv expected=$($Def.VerifiedGood)"}
+        }
     }
     $recovery=Get-RecoveryEvidence $Def $Fingerprint
+    if($msiRecipe -and -not $recovery.Ready -and $Fingerprint.MSI.Registered){
+        $recovery=[PSCustomObject]@{Ready=$true;Reasons=@('已安装 MSI 可由 Windows Installer 标准卸载；本配方使用哈希锁定的官方 0.0.8.4 MSI，不依赖旧 Burn 回滚包')}
+    }
     if(-not $recovery.Ready){$block+='没有找到可验证旧 Burn/回滚包；中央门禁拒绝进入卸载阶段'}
     if($Def.TargetBundleId -and $Def.Key -eq 'ENE' -and -not $Fingerprint.TargetBundle.Registered){$block+="ENE 当前 Burn Provider 未注册：$($Def.TargetBundleId)"}
     return [PSCustomObject]@{Eligible=($block.Count -eq 0);Blocking=$block;Warnings=$warn;Recovery=$recovery;Fingerprint=$Fingerprint}
@@ -938,7 +946,7 @@ function Format-RepairPlan([object]$Plan) {
     }
     if($eligible){
         [void]$lines.Add('')
-        if([string]$Plan.Type -eq 'RUNTIME'){[void]$lines.Add('接下来：点「修复运行库」，然后在系统确认窗口同意。');[void]$lines.Add('修完后再检测一次。')}else{[void]$lines.Add('接下来：点「执行安全修复」，然后在系统确认窗口同意。');[void]$lines.Add('修完后再看一次，有没有新的更新错误。')}
+        if([string]$Plan.Type -eq 'RUNTIME'){[void]$lines.Add('接下来：点「修复运行库」，然后在系统确认窗口同意。');[void]$lines.Add('修完后再检测一次。')}else{[void]$lines.Add('接下来：点「执行安全修复」，然后在系统确认窗口同意。');[void]$lines.Add('修完后再看一次，有没有新的更新错误。');if(@($Plan.TargetRows|Where-Object{[string]$_.Key -eq 'VGA93347'}).Count -gt 0){[void]$lines.Add('如果装完提示需要重启，先重启，再打开奥创更新中心确认。')}}
     } elseif($state -eq 'NO_ACTION_REQUIRED'){
         [void]$lines.Add('现在不用动手。')
     }
@@ -1114,7 +1122,10 @@ function Get-StrictTransactionVerification([object]$Tx) {
             if(-not $fp.MSI.Registered){$reasons += "$($d.Name) MSI 未注册"}
             if($fp.MSI.Registered -and [string]$fp.MSI.Publisher -and [string]$d.SignerRegex -and ([string]$fp.MSI.Publisher -notmatch [string]$d.SignerRegex)){$reasons += "$($d.Name) MSI Publisher 异常: $($fp.MSI.Publisher)"}
             $preFp=@($Tx.Plan.Fingerprints|Where-Object{$_.Key -eq $d.Key}|Select-Object -First 1)
-            if(-not $preFp -or -not $preFp.TargetInstaller -or -not $preFp.TargetInstaller.Trust -or -not $preFp.TargetInstaller.Trust.Valid){$reasons += "$($d.Name) 事务中没有可信的修复前目标安装器身份证据"}
+            $msiRecipe=(Get-Command Test-IsMsiUninstallThenInstall -ErrorAction SilentlyContinue) -and (Test-IsMsiUninstallThenInstall $d)
+            if(-not $msiRecipe){
+                if(-not $preFp -or -not $preFp.TargetInstaller -or -not $preFp.TargetInstaller.Trust -or -not $preFp.TargetInstaller.Trust.Valid){$reasons += "$($d.Name) 事务中没有可信的修复前目标安装器身份证据"}
+            }
             if($fp.TargetInstaller.Found){
                 if(-not $fp.TargetInstaller.Trust.Valid){$reasons += "$($d.Name) 修复后仍存在的目标安装器签名复核失败"}
                 elseif((Normalize-VersionText ([string]$fp.TargetInstaller.Trust.ProductVersion)) -ne [string]$d.VerifiedGood -and (Normalize-VersionText ([string]$fp.TargetInstaller.Trust.FileVersion)) -ne [string]$d.VerifiedGood){$reasons += "$($d.Name) 目标安装器版本复核不等于 $($d.VerifiedGood)"}
@@ -1254,6 +1265,16 @@ function Invoke-SafeRepairGroup([string]$Group,[object[]]$Rows) {
     if($ans -ne [System.Windows.Forms.DialogResult]::Yes){return}
 
     $tx=New-RepairTransaction $plan $snap
+    $split=Split-AsusRepairRows $plan.TargetRows
+    if($split.MsiRows.Count -gt 0 -and $split.LegacyRows.Count -eq 0){
+        $ans2=[System.Windows.Forms.MessageBox]::Show((Format-RepairPlan $plan)+"`r`n`r`n是否执行已验证的 MSI 卸载并重装？",'最终执行确认',[System.Windows.Forms.MessageBoxButtons]::YesNo,[System.Windows.Forms.MessageBoxIcon]::Question)
+        if($ans2 -ne [System.Windows.Forms.DialogResult]::Yes){Set-TransactionState $tx 'Cancelled' '用户在正式执行前取消';return}
+        Set-TransactionState $tx 'RepairStarted' '即将执行已验证的 MSI 配方'
+        [void](Invoke-MsiRecipeRepairRows $split.MsiRows $tx)
+        if($tx.LastDetail){[System.Windows.Forms.MessageBox]::Show([string]$tx.LastDetail,'修复结果')|Out-Null}
+        $script:SnapshotCacheTime=[datetime]::MinValue
+        return
+    }
     Set-TransactionState $tx 'SelfTestStarted' '开始只读 SelfTest；事务 Evidence Bundle 已落盘'
     $info=Get-ModuleInfo $Group
     Save-RepairBaseline $Group $Rows
@@ -1268,6 +1289,7 @@ function Invoke-SafeRepairGroup([string]$Group,[object[]]$Rows) {
     Set-TransactionState $tx 'SelfTestPassed' ("SelfTest PASS: "+$st.Dir)
     $ans2=[System.Windows.Forms.MessageBox]::Show("SelfTest PASS。`r`n事务：$($tx.TransactionId)`r`n`r`n是否执行正式修复？",'最终执行确认',[System.Windows.Forms.MessageBoxButtons]::YesNo,[System.Windows.Forms.MessageBoxIcon]::Question)
     if($ans2 -ne [System.Windows.Forms.DialogResult]::Yes){Set-TransactionState $tx 'Cancelled' '用户在正式执行前取消';return}
+    if($split.MsiRows.Count -gt 0){[void](Invoke-MsiRecipeRepairRows $split.MsiRows $tx)}
     Set-TransactionState $tx 'RepairStarted' '即将调用精确哈希锁定的已验证修复模块 Start'
     Set-TransactionState $tx 'ModuleExecuting' '底层模块开始执行；中断后将读取模块 state.json 决定续跑/停止'
     $script:RepairExecutionActive=$true
@@ -1507,17 +1529,55 @@ function Invoke-ArmouryCrateRepairHeadless([string]$Group='') {
     return $r
 }
 
+function Split-AsusRepairRows([object[]]$Rows) {
+    $msi=@();$legacy=@()
+    foreach($r in @($Rows)){
+        $d=Get-DefinitionByKey ([string]$r.Key)
+        if($d -and (Get-Command Test-IsMsiUninstallThenInstall -ErrorAction SilentlyContinue) -and (Test-IsMsiUninstallThenInstall $d)){$msi += $r}
+        else{$legacy += $r}
+    }
+    return [PSCustomObject]@{MsiRows=@($msi);LegacyRows=@($legacy)}
+}
+
+function Invoke-MsiRecipeRepairRows([object[]]$Rows,[object]$Tx) {
+    $details=@()
+    $reboot=$false
+    foreach($r in @($Rows)){
+        if([string]$r.Key -ne 'VGA93347'){throw "未实现的 MSI 配方：$($r.Key)"}
+        Set-TransactionState $Tx 'ModuleExecuting' '执行已验证的 VGA 93347 MSI 卸载并重装'
+        $script:RepairExecutionActive=$true
+        try{ $result=Invoke-Vga93347MsiRepair } finally { $script:RepairExecutionActive=$false }
+        if(-not $result -or -not $result.Success){ throw ([string]$result.Detail) }
+        $details += [string]$result.Detail
+        if($result.RebootRequired){$reboot=$true}
+    }
+    $detail=($details -join ' ')
+    if($reboot){Set-TransactionState $Tx 'SuccessPendingVerification' $detail}
+    else{Set-TransactionState $Tx 'SuccessPendingVerification' $detail}
+    return [PSCustomObject]@{Success=$true;RebootRequired=$reboot;Detail=$detail}
+}
+
 function Invoke-ASUSRepairHeadless([string]$Group) {
     if(-not (Get-AdminState)){throw 'Elevated broker required'}
     $snap=Get-SystemSnapshot -Force;$elig=Get-ASUSRepairEligibility $Group $snap;if(-not $elig.Eligible){throw ('Repair Eligibility BLOCK: '+(@($elig.Reasons)-join ' | '))}
     $plan=New-RepairPlan 'ASUS' $Group $snap;if(-not $plan.Eligible){throw ('Dry Run BLOCK: '+(@($plan.BlockingReasons)-join ' | '))}
-    $tx=New-RepairTransaction $plan $snap;Set-TransactionState $tx 'SelfTestStarted' 'Elevated Broker: read-only SelfTest'
-    $info=Get-ModuleInfo $Group;Save-RepairBaseline $Group $snap.Rows;$t=Get-Date;[void](Invoke-ModuleProcess $info.Module 'SelfTest');$st=Find-LatestSelfTestStatus $info.Pattern $t
-    if(-not $st -or $st.Status -ne 'PASS'){Set-TransactionState $tx 'Failed' 'Broker SelfTest failed; destructive repair not started';return [PSCustomObject]@{Success=$false;TransactionId=$tx.TransactionId;State=$tx.State;Detail='SelfTest failed'}}
-    Set-TransactionState $tx 'SelfTestPassed' ("Broker SelfTest PASS: "+$st.Dir);Set-TransactionState $tx 'RepairStarted' 'Elevated Broker authorized exact verified recipe';Set-TransactionState $tx 'ModuleExecuting' 'Legacy verified module adapter executing under hash/identity/policy eligibility gates'
-    $script:RepairExecutionActive=$true;try{[void](Invoke-ModuleProcess $info.Module 'Start')}finally{$script:RepairExecutionActive=$false}
-    $pending=Get-PendingRepair
-    if($pending){Set-TransactionState $tx 'AwaitingReboot' 'Stage 1 completed; real reboot required'}else{$fx=Find-LatestFixStatus $info.Pattern $t;if($fx -and $fx.Status -eq 'SUCCESS'){Set-TransactionState $tx 'SuccessPendingVerification' ("Module SUCCESS: "+$fx.Dir)}elseif($fx -and $fx.Status -match '^FAILED'){Set-TransactionState $tx 'NeedsAttention' ("Module status "+$fx.Status)}else{Set-TransactionState $tx 'NeedsVerification' 'Module returned; strict verification required'}}
+    $tx=New-RepairTransaction $plan $snap
+    $split=Split-AsusRepairRows $elig.TargetRows
+    if($split.MsiRows.Count -gt 0){
+        Set-TransactionState $tx 'SelfTestStarted' 'Elevated Broker: verified MSI recipe (no Burn quiet install)'
+        Set-TransactionState $tx 'SelfTestPassed' 'MSI recipe hash lock and argument contract validated'
+        Set-TransactionState $tx 'RepairStarted' 'Elevated Broker authorized exact verified MSI recipe'
+        try{[void](Invoke-MsiRecipeRepairRows $split.MsiRows $tx)}catch{Set-TransactionState $tx 'Failed' $_.Exception.Message;throw}
+    }
+    if($split.LegacyRows.Count -gt 0){
+        Set-TransactionState $tx 'SelfTestStarted' 'Elevated Broker: read-only SelfTest'
+        $info=Get-ModuleInfo $Group;Save-RepairBaseline $Group $snap.Rows;$t=Get-Date;[void](Invoke-ModuleProcess $info.Module 'SelfTest');$st=Find-LatestSelfTestStatus $info.Pattern $t
+        if(-not $st -or $st.Status -ne 'PASS'){Set-TransactionState $tx 'Failed' 'Broker SelfTest failed; destructive repair not started';return [PSCustomObject]@{Success=$false;TransactionId=$tx.TransactionId;State=$tx.State;Detail='SelfTest failed'}}
+        Set-TransactionState $tx 'SelfTestPassed' ("Broker SelfTest PASS: "+$st.Dir);Set-TransactionState $tx 'RepairStarted' 'Elevated Broker authorized exact verified recipe';Set-TransactionState $tx 'ModuleExecuting' 'Legacy verified module adapter executing under hash/identity/policy eligibility gates'
+        $script:RepairExecutionActive=$true;try{[void](Invoke-ModuleProcess $info.Module 'Start')}finally{$script:RepairExecutionActive=$false}
+        $pending=Get-PendingRepair
+        if($pending){Set-TransactionState $tx 'AwaitingReboot' 'Stage 1 completed; real reboot required'}else{$fx=Find-LatestFixStatus $info.Pattern $t;if($fx -and $fx.Status -eq 'SUCCESS'){Set-TransactionState $tx 'SuccessPendingVerification' ("Module SUCCESS: "+$fx.Dir)}elseif($fx -and $fx.Status -match '^FAILED'){Set-TransactionState $tx 'NeedsAttention' ("Module status "+$fx.Status)}else{Set-TransactionState $tx 'NeedsVerification' 'Module returned; strict verification required'}}
+    }
     return [PSCustomObject]@{Success=$true;TransactionId=$tx.TransactionId;State=$tx.State;Detail=$tx.LastDetail}
 }
 

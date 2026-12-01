@@ -15,6 +15,44 @@ function Get-ArmouryErrorCode([string]$Line) {
     return ''
 }
 
+function Resolve-ArmouryKnownDefinition([string]$Profile,[string]$Package,[string]$Installer,[string]$CurrentVersion,[string]$TargetVersion,[string]$Context) {
+    if ($Profile) {
+        foreach ($d in $Known) {
+            if ($Profile -eq [string]$d.Profile) { return $d }
+        }
+        return $null
+    }
+
+    $cur = ''
+    $tgt = ''
+    if (Get-Command Normalize-VersionText -ErrorAction SilentlyContinue) {
+        $cur = Normalize-VersionText $CurrentVersion
+        $tgt = Normalize-VersionText $TargetVersion
+    } else {
+        $cur = [string]$CurrentVersion
+        $tgt = [string]$TargetVersion
+    }
+
+    $identityHits = @()
+    foreach ($d in $Known) {
+        $stem = ([string]$d.Exe -replace '(?i)\.exe$','')
+        $identity = (
+            ($Context -and [string]$d.Profile -and ($Context -match [regex]::Escape([string]$d.Profile))) -or
+            ($Context -and [string]$d.Exe -and ($Context -match [regex]::Escape([string]$d.Exe))) -or
+            ($Context -and [string]$d.Name -and ($Context -match [regex]::Escape([string]$d.Name))) -or
+            ($Package -and $stem -and ($Package -match [regex]::Escape($stem))) -or
+            ($Installer -and $Installer -eq [string]$d.Exe)
+        )
+        if (-not $identity) { continue }
+        if ($cur -and $tgt -and $cur -eq [string]$d.VerifiedOld -and $tgt -eq [string]$d.VerifiedGood) {
+            return $d
+        }
+        $identityHits += $d
+    }
+    if ($identityHits.Count -gt 0) { return $identityHits[0] }
+    return $null
+}
+
 function Get-ArmouryIncidentFromContext([string]$Line,[string]$Context,[datetime]$Observed,[string]$File) {
     $code = Get-ArmouryErrorCode $Line
     if (-not $code) { return $null }
@@ -32,6 +70,7 @@ function Get-ArmouryIncidentFromContext([string]$Line,[string]$Context,[datetime
         '(?im)(?:current|installed)\s*(?:version)?\s*[:=]\s*(?<v>[0-9A-Za-z_.+\-]+)'
     )
     $targetVersion = Get-ContextValue $Context @(
+        '(?im)\bbaptv\s*[:=]\s*(?<v>[0-9A-Za-z_.+\-]+)',
         '(?im)\baptv\s*[:=]\s*(?<v>[0-9A-Za-z_.+\-]+)',
         '(?im)target\s*(?:version)?\s*[:=]\s*(?<v>[0-9A-Za-z_.+\-]+)'
     )
@@ -52,19 +91,7 @@ function Get-ArmouryIncidentFromContext([string]$Line,[string]$Context,[datetime
         try { $installer = [IO.Path]::GetFileName($installerPath) } catch {}
     }
 
-    $matched = $null
-    foreach ($d in $Known) {
-        $stem = ([string]$d.Exe -replace '(?i)\.exe$','')
-        if (($profile -and $profile -eq [string]$d.Profile) -or
-            ($Context -match [regex]::Escape([string]$d.Profile)) -or
-            ($Context -match [regex]::Escape([string]$d.Exe)) -or
-            ($Context -match [regex]::Escape([string]$d.Name)) -or
-            ($package -and $package -match [regex]::Escape($stem)) -or
-            ($installer -and $installer -eq [string]$d.Exe)) {
-            $matched = $d
-            break
-        }
-    }
+    $matched = Resolve-ArmouryKnownDefinition $profile $package $installer $currentVersion $targetVersion $Context
 
     $key = 'Unknown'
     $component = ''

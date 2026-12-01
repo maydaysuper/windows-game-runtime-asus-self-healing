@@ -22,6 +22,7 @@ $map = [ordered]@{
     RecipeCatalogSHA256 = 'RecipeCatalog.psd1'
     RuntimeEngineSHA256 = 'RuntimeEngine.ps1'
     SnapshotEngineSHA256 = 'SnapshotEngine.ps1'
+    VgaMsiRepairSHA256 = 'VgaMsiRepair.ps1'
 }
 
 function Hash([string]$Path){

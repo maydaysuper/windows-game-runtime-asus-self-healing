@@ -86,6 +86,7 @@ $required=@{
     'RecipeCatalog.psd1'=[string]$build.RecipeCatalogSHA256
     'RuntimeEngine.ps1'=[string]$build.RuntimeEngineSHA256
     'SnapshotEngine.ps1'=[string]$build.SnapshotEngineSHA256
+    'VgaMsiRepair.ps1'=[string]$build.VgaMsiRepairSHA256
     'BuildInfo.psd1'=[string]$build.BuildInfoSHA256
     'CapabilityBaseline.json'=[string]$build.CapabilityBaselineSHA256
 }
