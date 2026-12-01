@@ -1,18 +1,17 @@
 ﻿#requires -version 5.1
 # Pester 5 tests: empty-group HAL dispatch, 180-minute recipe evidence, HAL failure propagation.
-function Get-FunctionText([string]$Path,[string]$Name) {
-    $tokens=$null;$errors=$null
-    $ast=[System.Management.Automation.Language.Parser]::ParseFile($Path,[ref]$tokens,[ref]$errors)
-    $fn=$ast.FindAll({
-        param($n)
-        $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $Name
-    },$true) | Select-Object -First 1
-    if(-not $fn){ throw "Function $Name not found in $Path" }
-    return $fn.Extent.Text
-}
-
 Describe 'Armoury crate headless wiring' {
     BeforeAll {
+        function Get-FunctionText([string]$Path,[string]$Name) {
+            $tokens=$null;$errors=$null
+            $ast=[System.Management.Automation.Language.Parser]::ParseFile($Path,[ref]$tokens,[ref]$errors)
+            $fn=$ast.FindAll({
+                param($n)
+                $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $Name
+            },$true) | Select-Object -First 1
+            if(-not $fn){ throw "Function $Name not found in $Path" }
+            return $fn.Extent.Text
+        }
         $backend = Join-Path $PSScriptRoot '..\..\WindowsGameRuntimeASUSSelfHealing.WinUI\Backend'
         $script:Known = @(
             [PSCustomObject]@{Key='VGA';Name='ASUS AURA VGA Component';ProductCode='{71BB96A6-EAC4-45AE-A17D-D3ED43FF1D14}';VerifiedOld='0.0.8.2';VerifiedGood='0.0.8.3';Profile='70216';Exe='AacVGASetup.exe';Group='PV';ExpectedCode='4151'},
