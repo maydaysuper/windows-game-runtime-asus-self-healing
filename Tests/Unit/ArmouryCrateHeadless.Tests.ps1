@@ -23,9 +23,25 @@ Describe 'Armoury crate headless wiring' {
         $script:MockTarget = '0.0.8.4'
         function Get-InstalledVersion([string]$Code) { return $script:MockInstalled }
         function Get-RlsTargetVersion([object]$Def) { return $script:MockTarget }
+        function Compare-VersionSafe([string]$Left,[string]$Right) {
+            $a = $null; $b = $null
+            [void][version]::TryParse($(if($Left){$Left}else{'0.0'}), [ref]$a)
+            [void][version]::TryParse($(if($Right){$Right}else{'0.0'}), [ref]$b)
+            if(-not $a){ $a = [version]'0.0' }
+            if(-not $b){ $b = [version]'0.0' }
+            return $a.CompareTo($b)
+        }
         . (Join-Path $backend 'SnapshotEngine.ps1')
         function Get-InstalledVersion([string]$Code) { return $script:MockInstalled }
         function Get-RlsTargetVersion([object]$Def) { return $script:MockTarget }
+        function Compare-VersionSafe([string]$Left,[string]$Right) {
+            $a = $null; $b = $null
+            [void][version]::TryParse($(if($Left){$Left}else{'0.0'}), [ref]$a)
+            [void][version]::TryParse($(if($Right){$Right}else{'0.0'}), [ref]$b)
+            if(-not $a){ $a = [version]'0.0' }
+            if(-not $b){ $b = [version]'0.0' }
+            return $a.CompareTo($b)
+        }
 
         $rc = Join-Path $backend 'RepairCenter.ps1'
         Invoke-Expression (Get-FunctionText $rc 'Merge-ArmouryCrateHalResult')
