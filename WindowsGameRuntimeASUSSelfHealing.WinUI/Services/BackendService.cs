@@ -184,7 +184,7 @@ public sealed class BackendService : IBackendClient, IDisposable
             ? new[] { _bridgePath, _eventReaderPath, _gpuDiagnosticsReaderPath, _buildInfoJsonPath, _buildInfoPsd1Path, _capabilityBaselinePath }
             : new[] { _bridgePath, _enginePath, _brokerPath, _eventReaderPath, _gpuDiagnosticsReaderPath, _gpuSafeRepairPath, _buildInfoJsonPath, _buildInfoPsd1Path, _capabilityBaselinePath,
                 Path.Combine(_backendRoot, "AtomicPolicyExecutor.ps1"), Path.Combine(_backendRoot, "RecipeCatalog.psd1"),
-                Path.Combine(_backendRoot, "ArmouryCrateSafeRepair.ps1"), Path.Combine(_backendRoot, "RuntimeEngine.ps1"), Path.Combine(_backendRoot, "SnapshotEngine.ps1") };
+                Path.Combine(_backendRoot, "ArmouryCrateSafeRepair.ps1"), Path.Combine(_backendRoot, "RuntimeEngine.ps1"), Path.Combine(_backendRoot, "SnapshotEngine.ps1"), Path.Combine(_backendRoot, "VgaMsiRepair.ps1") };
 
         foreach (var path in required)
             if (!File.Exists(path)) throw new FileNotFoundException("WinUI 后端文件缺失。", path);
@@ -210,6 +210,7 @@ public sealed class BackendService : IBackendClient, IDisposable
         ValidateJsonLocked("ArmouryCrateSafeRepairSHA256", "ArmouryCrateSafeRepair.ps1");
         ValidateJsonLocked("RuntimeEngineSHA256", "RuntimeEngine.ps1");
         ValidateJsonLocked("SnapshotEngineSHA256", "SnapshotEngine.ps1");
+        ValidateJsonLocked("VgaMsiRepairSHA256", "VgaMsiRepair.ps1");
     }
 
     private static void ValidateHash(string path, string expected, string label)

@@ -35,7 +35,7 @@ expected_files={
  'GpuDiagnosticsReaderSHA256':'GpuDiagnosticsReader.ps1','GpuSafeRepairSHA256':'GpuSafeRepair.ps1',
  'ArmouryCrateSafeRepairSHA256':'ArmouryCrateSafeRepair.ps1',
  'AtomicPolicyExecutorSHA256':'AtomicPolicyExecutor.ps1','RecipeCatalogSHA256':'RecipeCatalog.psd1',
- 'RuntimeEngineSHA256':'RuntimeEngine.ps1','SnapshotEngineSHA256':'SnapshotEngine.ps1'}
+ 'RuntimeEngineSHA256':'RuntimeEngine.ps1','SnapshotEngineSHA256':'SnapshotEngine.ps1','VgaMsiRepairSHA256':'VgaMsiRepair.ps1'}
 for key,name in expected_files.items():
     actual=sha(BACK/name)
     if actual==bj[key]: ok('hash '+name)
@@ -622,11 +622,12 @@ fn=rc.split('function Resolve-HashLockedEngineModule',1)[1].split('\nfunction ',
 if ("function Resolve-HashLockedEngineModule" in rc
     and ". (Resolve-HashLockedEngineModule 'RuntimeEngine.ps1'" in rc
     and ". (Resolve-HashLockedEngineModule 'SnapshotEngine.ps1'" in rc
+    and ". (Resolve-HashLockedEngineModule 'VgaMsiRepair.ps1'" in rc
     and '. $path' not in fn):
     ok('RepairCenter hash-locks extracted modules at script scope')
 else:
     fail('extracted engines are dot-sourced inside a function and will not survive return')
-if 'RuntimeEngine.ps1' in bridge and 'SnapshotEngine.ps1' in bridge and 'ArmouryCrateSafeRepair.ps1' in bridge: ok('UiBridge copies split engine modules')
+if 'RuntimeEngine.ps1' in bridge and 'SnapshotEngine.ps1' in bridge and 'ArmouryCrateSafeRepair.ps1' in bridge and 'VgaMsiRepair.ps1' in bridge: ok('UiBridge copies split engine modules')
 else: fail('UiBridge missing split engine copies')
 for launcher_name in ['Launch-Win11.cmd']:
     raw=(ROOT/launcher_name).read_bytes()
@@ -642,6 +643,33 @@ for launcher_name in ['Launch-Win11.cmd']:
         ok('launcher command contract '+launcher_name)
     else:
         fail('launcher command contract drift '+launcher_name)
+
+# Profile 93347 / 0.0.8.3 -> 0.0.8.4 verified VGA MSI recipe
+vga=(BACK/'VgaMsiRepair.ps1').read_text(encoding='utf-8')
+sn=(BACK/'SnapshotEngine.ps1').read_text(encoding='utf-8')
+rc=(BACK/'RepairCenter.ps1').read_text(encoding='utf-8')
+if r"\bbaptv" in sn and r"\baptv" in sn: ok('evidence parser reads baptv and aptv')
+else: fail('aptv/baptv evidence patterns missing')
+if 'function Resolve-ArmouryKnownDefinition' in sn: ok('known recipe matching prefers exact Profile')
+else: fail('Resolve-ArmouryKnownDefinition missing')
+if "Key='VGA93347'" in rc or 'Key=[string]$v93347.Key' in rc: ok('RepairCenter has 93347 known recipe hook')
+else: fail('VGA93347 known recipe missing from RepairCenter')
+if "Profile='70216'" in rc and "VerifiedGood='0.0.8.3'" in rc: ok('Profile 70216 / 0.0.8.2->0.0.8.3 recipe kept')
+else: fail('original VGA 70216 recipe missing')
+need=['93347','0.0.8.4','AacSetup.msi','C640DD2B592674F068249C3CCDE906AC8A62ABA24658ED3FF8B35F650D1CF0DF','2D0A8431A7C927A2CB9979C852389A431414D85A80D67E7920DE9C2F2C627317','FD77ADA99A69EF8038E2D53F3B27369A75F70DE9D21E51661E08139012064E5D','4250D2B852B5977BCF06364F776AE6BCE469B70E51952CEDB90DD09F0A76E75F','{71BB96A6-EAC4-45AE-A17D-D3ED43FF1D14}']
+if all(x in vga for x in need): ok('93347 package is hash-locked')
+else: fail('93347 package hash lock incomplete')
+if "RejectedPayloadId='a0'" in vga and 'Get-VgaMsiUninstallArguments' in vga and 'ARPSYSTEMCOMPONENT=1' in vga: ok('93347 repair uses 64-bit MSI uninstall-then-install')
+else: fail('93347 MSI uninstall-then-install contract missing')
+code='\n'.join(line for line in vga.splitlines() if not line.lstrip().startswith('#'))
+if re.search(r'AacVGASetup\.exe.* /quiet|/quiet.*AacVGASetup', code) or 'REINSTALL=ALL' in code or 'REINSTALLMODE' in code:
+    fail('93347 path still uses Burn quiet or REINSTALL')
+else:
+    ok('93347 path rejects Burn quiet and REINSTALL')
+if "Get-VgaMsiRepairRebootMessage" in vga and '更新中心' in vga: ok('3010 reboot message tells user to recheck Update Center')
+else: fail('3010 reboot messaging missing')
+if 'AllowedKeys=@(\'Patriot\',\'VGA\',\'VGA93347\')' in rc and 'Invoke-Vga93347MsiRepair' in rc: ok('PV policy allows VGA93347 and dispatches MSI repair')
+else: fail('RepairCenter policy/dispatch missing VGA93347')
 
 report=Path(tempfile.gettempdir())/f"STATIC_VALIDATION_v{bj['Version']}.txt"
 lines=[f"Windows Game Runtime / ASUS Armoury Self-Healing Center v{bj['Version']}",f'Local source-invariant validation: {len(passes)} PASS / {len(failures)} FAIL','']
