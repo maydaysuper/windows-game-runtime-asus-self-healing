@@ -156,6 +156,34 @@ Describe 'Test-WgrArmouryServiceNeedsRepair' {
     It 'does not flag a missing service as auto-repairable' {
         Test-WgrArmouryServiceNeedsRepair -Name 'ArmouryLiveUpdate' -Exists $false -Status 'Missing' -StartType '' -HangEvents @() -UpdateErrorActive | Should -Be $false
     }
+    It 'flags an Automatic update service that is stopped' {
+        Test-WgrArmouryServiceNeedsRepair -Name 'ArmouryLiveUpdate' -Exists $true -Status 'Stopped' -StartType 'Automatic' -HangEvents @() | Should -Be $true
+    }
+    It 'flags a service whose image is missing' {
+        Test-WgrArmouryServiceNeedsRepair -Name 'ArmouryLiveUpdate' -Exists $true -Status 'Stopped' -StartType 'Manual' -HangEvents @() -ImageMissing | Should -Be $true
+    }
+    It 'does not flag Manual+Stopped with no hang, no missing image, and no 4151' {
+        Test-WgrArmouryServiceNeedsRepair -Name 'AsusROGLSLService' -Exists $true -Status 'Stopped' -StartType 'Manual' -HangEvents @() | Should -Be $false
+    }
+}
+
+Describe 'Test-WgrArmouryServiceImagePathMissing' {
+    It 'does not assume missing when the path was not queried' {
+        Test-WgrArmouryServiceImagePathMissing -PathName $null | Should -Be $false
+        Test-WgrArmouryServiceImagePathMissing -PathName '' | Should -Be $false
+    }
+    It 'flags a queried empty image path' {
+        Test-WgrArmouryServiceImagePathMissing -PathName '' -Queried | Should -Be $true
+    }
+    It 'is false when the quoted image exists' {
+        $exe = Join-Path $TestDrive 'ArmouryLiveUpdate.exe'
+        Set-Content -LiteralPath $exe -Value 'x'
+        Test-WgrArmouryServiceImagePathMissing -PathName ('"{0}" -svc' -f $exe) -Queried | Should -Be $false
+    }
+    It 'is true when the image file is absent' {
+        $exe = Join-Path $TestDrive 'missing-liveupdate.exe'
+        Test-WgrArmouryServiceImagePathMissing -PathName $exe -Queried | Should -Be $true
+    }
 }
 
 Describe 'Test-WgrArmouryHasCurrentUpdateError' {
@@ -183,5 +211,29 @@ Describe 'Get-WgrArmouryCratePlanDecision' {
         $d = Get-WgrArmouryCratePlanDecision -ActiveErrorCodes @() -LaunchNeeded $false -UpdateServicesNeedRepair $false -HalEligible $false
         $d.LaunchEligible | Should -Be $false
         $d.NoAction | Should -Be $true
+    }
+    It 'enables auto-repair when update services need repair even without a 4151 code' {
+        $d = Get-WgrArmouryCratePlanDecision -ActiveErrorCodes @() -LaunchNeeded $false -UpdateServicesNeedRepair $true -HalEligible $false
+        $d.LaunchEligible | Should -Be $true
+        $d.NoAction | Should -Be $false
+    }
+}
+
+Describe 'Get-WgrArmouryRepairUpdateCodes' {
+    It 'keeps a 4151 from the 180-minute history set' {
+        $incidents = @(
+            [PSCustomObject]@{Code='4151';ObservedAt=(Get-Date).AddMinutes(-20)},
+            [PSCustomObject]@{Code='501';ObservedAt=(Get-Date).AddMinutes(-2)}
+        )
+        Get-WgrArmouryRepairUpdateCodes $incidents | Should -Be @('4151')
+    }
+    It 'ignores 4151 that was never passed in (weeks-old logs are outside the 180-minute scan)' {
+        $incidents = @(
+            [PSCustomObject]@{Code='501';ObservedAt=(Get-Date).AddMinutes(-20)}
+        )
+        Get-WgrArmouryRepairUpdateCodes $incidents | Should -Be @()
+    }
+    It 'is empty when there are no incidents' {
+        Get-WgrArmouryRepairUpdateCodes @() | Should -Be @()
     }
 }

@@ -422,11 +422,30 @@ if 'function Get-WgrArmouryCratePlanDecision' in crate and 'function Test-WgrArm
     ok('Armoury 4151 auto-repair is available when the error is current')
 else:
     fail('Armoury 4151 current-error auto-repair decision missing')
+if 'function Get-WgrArmouryRepairUpdateCodes' in crate and 'function Test-WgrArmouryServiceImagePathMissing' in crate and "StartType -eq 'Automatic'" in crate:
+    ok('Armoury repair enablement covers recent 4151 codes and real start failures')
+else:
+    fail('Armoury 180-minute 4151 codes or start-failure enablement missing')
+
+snap=(BACK/'SnapshotEngine.ps1').read_text(encoding='utf-8')
+if 'Get-WgrArmouryRepairUpdateCodes $armAll' in snap and '$historyWindow = 180' in snap and "$health -ne 'WAIT_REBOOT'" in snap:
+    ok('snapshot keeps 4151/4152 repair codes from the 180-minute evidence window')
+else:
+    fail('snapshot still limits 4151 auto-repair codes to the 15-minute active window')
 safety=(PROJ/'Pages'/'SafetyPage.xaml.cs').read_text(encoding='utf-8')
 if 'hasCurrentUpdateError' in safety and '_launchEligible = true' in safety:
     ok('SafetyPage enables auto-repair for a current 4151/4152')
 else:
     fail('SafetyPage still leaves a current 4151 as diagnose-only')
+if '现在不能全自动修复' in safety and 'result.UserTitle' in safety and 'await LoadAsusErrorsAsync()' in safety.split('AutoRepairButton_Click',1)[1]:
+    ok('SafetyPage auto-repair click does not silently return and reloads after repair')
+else:
+    fail('SafetyPage auto-repair click still no-ops or skips reload')
+broker_model=(PROJ/'Models'/'BrokerExecutionResult.cs').read_text(encoding='utf-8')
+if '系统确认被拒绝' in broker_model and 'Broker 没拉起' in broker_model and '修复超时' in broker_model:
+    ok('Broker failure titles distinguish UAC, start failure, and timeout')
+else:
+    fail('Broker user-facing failure titles missing')
 if '-Depth 3' in crate and 'ASUS|Armoury|ROG' in crate and 'WaitForStatus' in crate and 'Get-SystemSnapshot -Force' not in crate:
     ok('Armoury repair limits directory walk and does not force a full snapshot')
 else:

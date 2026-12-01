@@ -7,7 +7,7 @@
 3. **Pester** `Tests/Unit/`
    - 奥创 3 次全失败：`ErrorCode` 取最后一次，`ErrorHistory` 含 Attempt / Path / ErrorCode
    - 混合 Win32 错误码、非 Win32 的 HResult、多可执行文件轮换
-   - 4151 更新服务：`ArmouryLiveUpdate` / `AsusROGLSLService` 的禁用、StartPending、事件 7009 与「仅 Manual 已停止」区分；当前 4151 且服务在运行时仍可全自动修复；计划结论不能在有 4151 时写成不必修复
+   - 4151 更新服务：`ArmouryLiveUpdate` / `AsusROGLSLService` 的禁用、StartPending、Automatic 已停止、程序文件缺失、事件 7009 与「仅 Manual 已停止且无故障证据」区分；近 3 小时内的 4151 即使超过 15 分钟检测窗也可全自动修复；计划结论不能在有 4151 时写成不必修复；Broker 失败标题区分系统确认被拒绝 / 没拉起 / 超时
    - 版本比较、GPU 厂商、原子策略路径
 4. **.NET 单测** `Tests/WGR.Tests/`
    - 备份目录是文件 / 备份文件已存在 → 整次取消，注册表项不删

@@ -507,6 +507,13 @@ function Get-SystemSnapshot([switch]$Force) {
     $recommended = Get-RecommendedRepairGroup $rows $activeArmoury
     $diff = @(Get-VersionDiff $rows)
     $codes = @($activeArmoury | Select-Object -ExpandProperty Code -Unique | Sort-Object)
+    # 4151/4152 stay repair-eligible for the 180-minute history window already scanned
+    # by Get-ArmouryErrorEvidence. HAL rows still use the 15-minute ActiveArmoury cut.
+    if (Get-Command Get-WgrArmouryRepairUpdateCodes -ErrorAction SilentlyContinue) {
+        foreach ($c in @(Get-WgrArmouryRepairUpdateCodes $armAll)) {
+            if ($codes -notcontains $c) { $codes = @($codes + $c) }
+        }
+    }
 
     $crate = $null
     try { $crate = Get-ArmouryCrateLaunchHealth } catch { $crate = [PSCustomObject]@{NeedsRepair=$false;Issue='';Detail='';Has501=$false;Chassis='';Installed=$false;UpdateServicesNeedRepair=$false;UpdateServiceIssue='';Services=@()} }
@@ -543,7 +550,7 @@ function Get-SystemSnapshot([switch]$Force) {
             }
         } catch {}
     }
-    if ($crate -and [bool]$crate.UpdateServicesNeedRepair -and $health -eq 'MANUAL') {
+    if ($crate -and [bool]$crate.UpdateServicesNeedRepair -and $health -ne 'WAIT_REBOOT') {
         $health = 'NEEDS_REPAIR'
         $healthText = '需要修复'
     }
